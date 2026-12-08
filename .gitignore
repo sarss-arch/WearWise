@@ -1,0 +1,26 @@
+# rahasia
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# node
+node_modules/
+.next/
+
+# data & model (simpan di Drive / Hugging Face Hub, bukan GitHub)
+data/
+*.onnx
+*.joblib
+*.pt
+*.pth
+
+# OS
+.DS_Store
