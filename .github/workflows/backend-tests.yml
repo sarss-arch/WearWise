@@ -1,0 +1,23 @@
+name: backend-tests
+on:
+  pull_request:
+    paths: ["backend/**", "ml/**", "docs/openapi.yaml"]
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt -e ../ml
+      - run: pytest -q
+      - name: openapi.yaml harus sama dengan kode
+        run: |
+          python scripts/export_openapi.py
+          git diff --exit-code ../docs/openapi.yaml

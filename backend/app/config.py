@@ -1,0 +1,38 @@
+"""Pengaturan backend dari variabel lingkungan (.env)."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # memory = data disimpan di RAM (untuk dev & tes, tanpa Supabase)
+    # supabase = memakai project Supabase asli
+    store: Literal["memory", "supabase"] = "memory"
+
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""  # RAHASIA: hanya di server, jangan ke frontend/GitHub
+    storage_bucket: str = "photos"
+
+    inline_worker: bool = True  # hanya berlaku saat STORE=memory
+
+    cors_origins: str = "http://localhost:3000"
+    signed_url_ttl_s: int = 600
+
+    max_upload_mb: int = 10
+    max_active_user_jobs: int = 3
+    prerender_top_n: int = 5
+    prerender_daily_limit: int = 5
+
+    @property
+    def cors_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

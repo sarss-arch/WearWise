@@ -1,0 +1,1473 @@
+openapi: 3.1.0
+info:
+  title: WearWise API
+  description: 'Backend rekomendasi pakaian & virtual try-on. Semua endpoint di bawah
+    /api/v1. Autentikasi: header `Authorization: Bearer <token Supabase>`. Galat selalu
+    `{"error": {"code", "message"}}`.'
+  version: 0.1.0
+paths:
+  /api/v1/health:
+    get:
+      tags:
+      - sistem
+      summary: Health
+      description: Status server + versi model yang sedang dipakai (ditampilkan saat
+        demo).
+      operationId: health_api_v1_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /api/v1/consent:
+    get:
+      tags:
+      - persetujuan
+      summary: Get Consent
+      description: Persetujuan terakhir pengguna.
+      operationId: get_consent_api_v1_consent_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consent'
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - persetujuan
+      summary: Give Consent
+      description: Simpan persetujuan (selalu baris baru, sebagai riwayat).
+      operationId: give_consent_api_v1_consent_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consent'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/feedback:
+    post:
+      tags:
+      - feedback
+      summary: Give Feedback
+      description: Nilai 1-5 hasil try-on dan/atau pilihan outfit (bahan laporan uji
+        responden).
+      operationId: give_feedback_api_v1_feedback_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Feedback'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/body/analyze:
+    post:
+      tags:
+      - profil
+      summary: Analyze
+      description: Analisis foto tubuh + wajah. Galat `retake_photo` jika keyakinan
+        < 0,6.
+      operationId: analyze_api_v1_body_analyze_post
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_analyze_api_v1_body_analyze_post'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BodyProfile'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Unprocessable Content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/body/profile:
+    get:
+      tags:
+      - profil
+      summary: Read Profile
+      operationId: read_profile_api_v1_body_profile_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BodyProfile'
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+    delete:
+      tags:
+      - profil
+      summary: Delete Profile
+      description: Hapus profil tubuh + foto tubuh/wajah + hasil pra-render.
+      operationId: delete_profile_api_v1_body_profile_delete
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+      security:
+      - HTTPBearer: []
+  /api/v1/wardrobe/scan:
+    post:
+      tags:
+      - lemari
+      summary: Scan
+      description: Unggah foto pakaian -> hapus latar, kategori, atribut, warna. Disimpan
+        ke lemari.
+      operationId: scan_api_v1_wardrobe_scan_post
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_scan_api_v1_wardrobe_scan_post'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Clothing'
+        '413':
+          description: Content Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: Unsupported Media Type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Unprocessable Content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/product/import:
+    post:
+      tags:
+      - lemari
+      summary: Import Product
+      description: Tangkapan layar e-commerce; pengguna memilih kotak produk di frontend
+        (crop_*).
+      operationId: import_product_api_v1_product_import_post
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_import_product_api_v1_product_import_post'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Clothing'
+        '413':
+          description: Content Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: Unsupported Media Type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Unprocessable Content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/wardrobe:
+    get:
+      tags:
+      - lemari
+      summary: List Wardrobe
+      operationId: list_wardrobe_api_v1_wardrobe_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: category
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - kaos
+            - kemeja
+            - hoodie_sweater
+            - jaket_outer
+            - celana_panjang
+            - celana_pendek
+            - rok
+            - terusan
+            type: string
+          - type: 'null'
+          title: Category
+      - name: style
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - kasual
+            - formal
+            - sporty
+            type: string
+          - type: 'null'
+          title: Style
+      - name: source
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - wardrobe
+            - ecommerce
+            type: string
+          - type: 'null'
+          title: Source
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Clothing'
+                title: Response List Wardrobe Api V1 Wardrobe Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/wardrobe/{item_id}:
+    get:
+      tags:
+      - lemari
+      summary: Get Item
+      operationId: get_item_api_v1_wardrobe__item_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Item Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Clothing'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - lemari
+      summary: Correct Item
+      description: Koreksi atribut oleh pengguna. `corrected` jadi true (dipakai Bryan
+        untuk evaluasi).
+      operationId: correct_item_api_v1_wardrobe__item_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Item Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClothingPatch'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Clothing'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - lemari
+      summary: Delete Item
+      operationId: delete_item_api_v1_wardrobe__item_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Item Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/recommend/score:
+    post:
+      tags:
+      - rekomendasi
+      summary: Score
+      description: Skor satu pasangan pilihan pengguna (atasan + bawahan, atau satu
+        terusan).
+      operationId: score_api_v1_recommend_score_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoreIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Outfit'
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Unprocessable Content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/recommend/outfits:
+    get:
+      tags:
+      - rekomendasi
+      summary: Outfits
+      description: 'Outfit terbaik dari lemari pengguna, terurut skor. Ikut memasukkan
+
+        try-on outfit teratas ke antrean pra-render (ruang pas).'
+      operationId: outfits_api_v1_recommend_outfits_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 5
+          title: Limit
+      - name: style
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - kasual
+            - formal
+            - sporty
+            type: string
+          - type: 'null'
+          title: Style
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Outfit'
+                title: Response Outfits Api V1 Recommend Outfits Get
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Conflict
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/tryon:
+    post:
+      tags:
+      - try-on
+      summary: Create Job
+      description: Masukkan try-on ke antrean. Pantau dengan GET /tryon/{job_id} tiap
+        3 detik.
+      operationId: create_job_api_v1_tryon_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_create_job_api_v1_tryon_post'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryonJob'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Forbidden
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Not Found
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Conflict
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Too Many Requests
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - try-on
+      summary: List Jobs
+      description: Riwayat try-on (terbaru dulu). Filter outfit_id dipakai ruang pas.
+      operationId: list_jobs_api_v1_tryon_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: outfit_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Outfit Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 30
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TryonJob'
+                title: Response List Jobs Api V1 Tryon Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/tryon/{job_id}:
+    get:
+      tags:
+      - try-on
+      summary: Get Job
+      operationId: get_job_api_v1_tryon__job_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Job Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryonJob'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - try-on
+      summary: Delete Job
+      operationId: delete_job_api_v1_tryon__job_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Job Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Not Found
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/me:
+    delete:
+      tags:
+      - akun
+      summary: Delete Me
+      operationId: delete_me_api_v1_me_delete
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+      security:
+      - HTTPBearer: []
+components:
+  schemas:
+    BodyProfile:
+      properties:
+        id:
+          type: string
+          title: Id
+        height_cm:
+          type: integer
+          title: Height Cm
+        body_shape:
+          type: string
+          enum:
+          - hourglass
+          - pear
+          - rectangle
+          - apple
+          - inverted_triangle
+          title: Body Shape
+        body_conf:
+          type: number
+          title: Body Conf
+        body_probs:
+          additionalProperties:
+            type: number
+          type: object
+          title: Body Probs
+        measurements:
+          additionalProperties:
+            type: number
+          type: object
+          title: Measurements
+        undertone:
+          type: string
+          enum:
+          - warm
+          - neutral
+          - cool
+          title: Undertone
+        undertone_conf:
+          type: number
+          title: Undertone Conf
+        skin_lab:
+          additionalProperties: true
+          type: object
+          title: Skin Lab
+        body_photo_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Body Photo Url
+        face_photo_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Face Photo Url
+        model_versions:
+          additionalProperties:
+            type: string
+          type: object
+          title: Model Versions
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Updated At
+      type: object
+      required:
+      - id
+      - height_cm
+      - body_shape
+      - body_conf
+      - body_probs
+      - measurements
+      - undertone
+      - undertone_conf
+      - skin_lab
+      - model_versions
+      - created_at
+      title: BodyProfile
+    Body_analyze_api_v1_body_analyze_post:
+      properties:
+        body_image:
+          type: string
+          format: binary
+          title: Body Image
+          description: Foto seluruh badan
+        face_image:
+          type: string
+          format: binary
+          title: Face Image
+          description: Foto wajah
+        height_cm:
+          type: integer
+          maximum: 220.0
+          minimum: 120.0
+          title: Height Cm
+      type: object
+      required:
+      - body_image
+      - face_image
+      - height_cm
+      title: Body_analyze_api_v1_body_analyze_post
+    Body_create_job_api_v1_tryon_post:
+      properties:
+        clothes_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Clothes Id
+          description: Try-on satu pakaian
+        outfit_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Outfit Id
+          description: Try-on outfit (atasan + bawahan)
+        person_photo:
+          anyOf:
+          - type: string
+            format: binary
+          - type: 'null'
+          title: Person Photo
+          description: Frame webcam dari tombol Render HD; kosong = foto profil
+      type: object
+      title: Body_create_job_api_v1_tryon_post
+    Body_import_product_api_v1_product_import_post:
+      properties:
+        image:
+          type: string
+          format: binary
+          title: Image
+          description: Tangkapan layar toko online
+        crop_x:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Crop X
+          description: Kotak potong, pecahan 0-1 dari lebar/tinggi
+        crop_y:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Crop Y
+        crop_w:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Crop W
+        crop_h:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Crop H
+      type: object
+      required:
+      - image
+      title: Body_import_product_api_v1_product_import_post
+    Body_scan_api_v1_wardrobe_scan_post:
+      properties:
+        image:
+          type: string
+          format: binary
+          title: Image
+          description: Foto satu pakaian
+        source:
+          type: string
+          enum:
+          - wardrobe
+          - ecommerce
+          title: Source
+          default: wardrobe
+      type: object
+      required:
+      - image
+      title: Body_scan_api_v1_wardrobe_scan_post
+    Clothing:
+      properties:
+        id:
+          type: string
+          title: Id
+        source:
+          type: string
+          enum:
+          - wardrobe
+          - ecommerce
+          title: Source
+        category:
+          type: string
+          enum:
+          - kaos
+          - kemeja
+          - hoodie_sweater
+          - jaket_outer
+          - celana_panjang
+          - celana_pendek
+          - rok
+          - terusan
+          title: Category
+        category_top3:
+          items:
+            $ref: '#/components/schemas/Top3'
+          type: array
+          title: Category Top3
+        style:
+          type: string
+          enum:
+          - kasual
+          - formal
+          - sporty
+          title: Style
+        pattern:
+          type: string
+          enum:
+          - polos
+          - garis
+          - kotak
+          title: Pattern
+        silhouette:
+          type: string
+          enum:
+          - pas_badan
+          - longgar
+          - a_line
+          - lurus
+          - peplum
+          title: Silhouette
+        neckline:
+          anyOf:
+          - type: string
+            enum:
+            - bulat
+            - v
+            - kerah
+            - sabrina
+            - turtleneck
+          - type: 'null'
+          title: Neckline
+        colors:
+          items:
+            $ref: '#/components/schemas/ColorInfo'
+          type: array
+          title: Colors
+        anchors:
+          anyOf:
+          - additionalProperties:
+              items:
+                type: integer
+              type: array
+            type: object
+          - type: 'null'
+          title: Anchors
+          description: Titik (x,y) di image_no_bg untuk preview live
+        image_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Image Url
+        image_no_bg_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Image No Bg Url
+        confidence:
+          additionalProperties:
+            type: number
+          type: object
+          title: Confidence
+        corrected:
+          type: boolean
+          title: Corrected
+        model_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model Version
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - source
+      - category
+      - category_top3
+      - style
+      - pattern
+      - silhouette
+      - colors
+      - confidence
+      - corrected
+      - created_at
+      title: Clothing
+    ClothingPatch:
+      properties:
+        category:
+          anyOf:
+          - type: string
+            enum:
+            - kaos
+            - kemeja
+            - hoodie_sweater
+            - jaket_outer
+            - celana_panjang
+            - celana_pendek
+            - rok
+            - terusan
+          - type: 'null'
+          title: Category
+        style:
+          anyOf:
+          - type: string
+            enum:
+            - kasual
+            - formal
+            - sporty
+          - type: 'null'
+          title: Style
+        pattern:
+          anyOf:
+          - type: string
+            enum:
+            - polos
+            - garis
+            - kotak
+          - type: 'null'
+          title: Pattern
+        silhouette:
+          anyOf:
+          - type: string
+            enum:
+            - pas_badan
+            - longgar
+            - a_line
+            - lurus
+            - peplum
+          - type: 'null'
+          title: Silhouette
+        neckline:
+          anyOf:
+          - type: string
+            enum:
+            - bulat
+            - v
+            - kerah
+            - sabrina
+            - turtleneck
+          - type: 'null'
+          title: Neckline
+        colors:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/ColorInfo'
+            type: array
+          - type: 'null'
+          title: Colors
+      type: object
+      title: ClothingPatch
+    ColorInfo:
+      properties:
+        hex:
+          type: string
+          title: Hex
+        name:
+          type: string
+          title: Name
+        share:
+          type: number
+          title: Share
+      type: object
+      required:
+      - hex
+      - name
+      - share
+      title: ColorInfo
+    Components:
+      properties:
+        body:
+          type: number
+          title: Body
+        undertone:
+          type: number
+          title: Undertone
+        color:
+          type: number
+          title: Color
+      type: object
+      required:
+      - body
+      - undertone
+      - color
+      title: Components
+    Consent:
+      properties:
+        body_photo:
+          type: boolean
+          title: Body Photo
+        face_photo:
+          type: boolean
+          title: Face Photo
+        research:
+          type: boolean
+          title: Research
+          default: false
+        id:
+          type: string
+          title: Id
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - body_photo
+      - face_photo
+      - id
+      - created_at
+      title: Consent
+    ConsentIn:
+      properties:
+        body_photo:
+          type: boolean
+          title: Body Photo
+        face_photo:
+          type: boolean
+          title: Face Photo
+        research:
+          type: boolean
+          title: Research
+          default: false
+      type: object
+      required:
+      - body_photo
+      - face_photo
+      title: ConsentIn
+    ErrorBody:
+      properties:
+        code:
+          type: string
+          title: Code
+        message:
+          type: string
+          title: Message
+      type: object
+      required:
+      - code
+      - message
+      title: ErrorBody
+    ErrorResponse:
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+      type: object
+      required:
+      - error
+      title: ErrorResponse
+    Feedback:
+      properties:
+        tryon_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Tryon Id
+        outfit_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Outfit Id
+        detail:
+          anyOf:
+          - type: integer
+            maximum: 5.0
+            minimum: 1.0
+          - type: 'null'
+          title: Detail
+        color:
+          anyOf:
+          - type: integer
+            maximum: 5.0
+            minimum: 1.0
+          - type: 'null'
+          title: Color
+        natural:
+          anyOf:
+          - type: integer
+            maximum: 5.0
+            minimum: 1.0
+          - type: 'null'
+          title: Natural
+        chosen:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Chosen
+        comment:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Comment
+        id:
+          type: string
+          title: Id
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - created_at
+      title: Feedback
+    FeedbackIn:
+      properties:
+        tryon_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Tryon Id
+        outfit_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Outfit Id
+        detail:
+          anyOf:
+          - type: integer
+            maximum: 5.0
+            minimum: 1.0
+          - type: 'null'
+          title: Detail
+        color:
+          anyOf:
+          - type: integer
+            maximum: 5.0
+            minimum: 1.0
+          - type: 'null'
+          title: Color
+        natural:
+          anyOf:
+          - type: integer
+            maximum: 5.0
+            minimum: 1.0
+          - type: 'null'
+          title: Natural
+        chosen:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Chosen
+        comment:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Comment
+      type: object
+      title: FeedbackIn
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    Health:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+        store:
+          type: string
+          enum:
+          - memory
+          - supabase
+          title: Store
+        model_versions:
+          additionalProperties:
+            type: string
+          type: object
+          title: Model Versions
+      type: object
+      required:
+      - status
+      - store
+      - model_versions
+      title: Health
+    Ok:
+      properties:
+        ok:
+          type: boolean
+          title: Ok
+          default: true
+      type: object
+      title: Ok
+    Outfit:
+      properties:
+        id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Id
+        score:
+          type: number
+          title: Score
+        components:
+          $ref: '#/components/schemas/Components'
+        reasons:
+          items:
+            type: string
+          type: array
+          title: Reasons
+        top:
+          $ref: '#/components/schemas/Clothing'
+        bottom:
+          anyOf:
+          - $ref: '#/components/schemas/Clothing'
+          - type: 'null'
+        tryon:
+          anyOf:
+          - $ref: '#/components/schemas/TryonJob'
+          - type: 'null'
+          description: Hasil pra-render, jika ada
+      type: object
+      required:
+      - score
+      - components
+      - reasons
+      - top
+      title: Outfit
+    ScoreIn:
+      properties:
+        top_id:
+          type: string
+          title: Top Id
+        bottom_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Bottom Id
+          description: Kosongkan jika top_id adalah terusan
+      type: object
+      required:
+      - top_id
+      title: ScoreIn
+    Top3:
+      properties:
+        label:
+          type: string
+          enum:
+          - kaos
+          - kemeja
+          - hoodie_sweater
+          - jaket_outer
+          - celana_panjang
+          - celana_pendek
+          - rok
+          - terusan
+          title: Label
+        prob:
+          type: number
+          title: Prob
+      type: object
+      required:
+      - label
+      - prob
+      title: Top3
+    TryonJob:
+      properties:
+        job_id:
+          type: string
+          title: Job Id
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - done
+          - failed
+          title: Status
+        trigger:
+          type: string
+          enum:
+          - user
+          - prerender
+          title: Trigger
+        outfit_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Outfit Id
+        clothes_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Clothes Id
+        top_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Top Id
+        bottom_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Bottom Id
+        result_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Result Url
+        model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model
+        duration_s:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Duration S
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - job_id
+      - status
+      - trigger
+      - created_at
+      title: TryonJob
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      description: 'Token Supabase (mode memory: bebas, mis. dev-rey)'
+      scheme: bearer
