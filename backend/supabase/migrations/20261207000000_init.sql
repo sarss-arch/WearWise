@@ -148,6 +148,21 @@ begin
   end loop;
 end $$;
 
+-- ---------------------------------------------------------------- Hak akses Data API
+-- Project yang dibuat tanpa "Grant API access to new tables automatically"
+-- tidak memberi akses tabel baru ke API. Diberikan eksplisit di sini:
+-- pengguna login (authenticated) boleh CRUD, tapi RLS di atas tetap membatasi
+-- hanya ke barisnya sendiri. Pengunjung anonim (anon) tidak diberi akses tabel.
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on
+  public.profiles, public.consents, public.body_profiles, public.clothes,
+  public.outfits, public.tryon_history, public.feedback
+  to authenticated;
+grant all on
+  public.profiles, public.consents, public.body_profiles, public.clothes,
+  public.outfits, public.tryon_history, public.feedback
+  to service_role;
+
 -- ---------------------------------------------------------------- Atomic queue claim (dipakai worker, service role)
 create or replace function public.claim_tryon_job()
 returns setof public.tryon_history language sql security definer set search_path = public as $$
@@ -162,6 +177,7 @@ returns setof public.tryon_history language sql security definer set search_path
   returning t.*;
 $$;
 revoke all on function public.claim_tryon_job() from public, anon, authenticated;
+grant execute on function public.claim_tryon_job() to service_role;   -- hanya worker
 
 -- ---------------------------------------------------------------- Storage: bucket privat photos/{user_id}/...
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
