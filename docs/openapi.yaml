@@ -16,7 +16,7 @@ paths:
       operationId: health_api_v1_health_get
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -30,7 +30,7 @@ paths:
       operationId: get_consent_api_v1_consent_get
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -51,13 +51,13 @@ paths:
         required: true
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Consent'
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -80,13 +80,13 @@ paths:
         required: true
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Feedback'
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -109,19 +109,19 @@ paths:
         required: true
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BodyProfile'
         '403':
-          description: Forbidden
+          description: Tidak diizinkan
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Unprocessable Content
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -136,13 +136,13 @@ paths:
       operationId: read_profile_api_v1_body_profile_get
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BodyProfile'
         '404':
-          description: Not Found
+          description: Tidak ditemukan
           content:
             application/json:
               schema:
@@ -157,7 +157,7 @@ paths:
       operationId: delete_profile_api_v1_body_profile_delete
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -180,25 +180,25 @@ paths:
         required: true
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Clothing'
         '413':
-          description: Content Too Large
+          description: File terlalu besar
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '415':
-          description: Unsupported Media Type
+          description: Format file tidak didukung
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Unprocessable Content
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -221,25 +221,25 @@ paths:
         required: true
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Clothing'
         '413':
-          description: Content Too Large
+          description: File terlalu besar
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '415':
-          description: Unsupported Media Type
+          description: Format file tidak didukung
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Unprocessable Content
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -297,7 +297,7 @@ paths:
           title: Source
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -306,7 +306,7 @@ paths:
                   $ref: '#/components/schemas/Clothing'
                 title: Response List Wardrobe Api V1 Wardrobe Get
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -328,7 +328,7 @@ paths:
           title: Item Id
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -338,9 +338,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Not Found
+          description: Tidak ditemukan
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -369,7 +369,7 @@ paths:
               $ref: '#/components/schemas/ClothingPatch'
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -379,9 +379,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Not Found
+          description: Tidak ditemukan
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -402,7 +402,7 @@ paths:
           title: Item Id
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -412,9 +412,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Not Found
+          description: Tidak ditemukan
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -435,25 +435,25 @@ paths:
         required: true
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Outfit'
         '404':
-          description: Not Found
+          description: Tidak ditemukan
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Conflict
+          description: Butuh data lain dulu
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Unprocessable Content
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -495,7 +495,7 @@ paths:
           title: Style
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -508,9 +508,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Conflict
+          description: Butuh data lain dulu
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -532,7 +532,7 @@ paths:
               $ref: '#/components/schemas/Body_create_job_api_v1_tryon_post'
       responses:
         '202':
-          description: Successful Response
+          description: Diterima (masuk antrean)
           content:
             application/json:
               schema:
@@ -542,27 +542,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Forbidden
+          description: Tidak diizinkan
         '404':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Not Found
+          description: Tidak ditemukan
         '409':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Conflict
+          description: Butuh data lain dulu
         '429':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Too Many Requests
+          description: Terlalu banyak permintaan
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -595,7 +595,7 @@ paths:
           title: Limit
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -604,7 +604,7 @@ paths:
                   $ref: '#/components/schemas/TryonJob'
                 title: Response List Jobs Api V1 Tryon Get
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -626,7 +626,7 @@ paths:
           title: Job Id
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -636,9 +636,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Not Found
+          description: Tidak ditemukan
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -659,7 +659,7 @@ paths:
           title: Job Id
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
@@ -669,9 +669,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-          description: Not Found
+          description: Tidak ditemukan
         '422':
-          description: Validation Error
+          description: Data tidak valid
           content:
             application/json:
               schema:
@@ -684,7 +684,7 @@ paths:
       operationId: delete_me_api_v1_me_delete
       responses:
         '200':
-          description: Successful Response
+          description: Berhasil
           content:
             application/json:
               schema:
