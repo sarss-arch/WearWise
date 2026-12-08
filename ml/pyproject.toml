@@ -1,0 +1,13 @@
+[project]
+name = "pasin-ml"
+version = "0.1.0"
+description = "Paket AI WearWise (inferensi). Pemilik: Bryan."
+requires-python = ">=3.11"
+dependencies = ["pillow>=10"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["pasin_ml*"]
