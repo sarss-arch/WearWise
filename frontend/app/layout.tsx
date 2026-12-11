@@ -5,18 +5,18 @@ import './globals.css'
 
 const ebGaramond = EB_Garamond({
   subsets: ['latin'],
-  weight: ['400', '500', '600'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-eb-garamond',
 })
 
 const inter = Inter({
   subsets: ['latin'],
-  weight: ['400', '500', '600'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-inter',
 })
 
 export const metadata: Metadata = {
-  title: 'WearWise — Digital Wardrobe & Virtual Fitting Room',
+  title: 'WearWise — Lemari Digital & Ruang Pas Virtual',
   description:
     'Nilai kecocokan pakaian dengan bentuk tubuh, undertone kulit, dan lemari digitalmu.',
 }
@@ -28,7 +28,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" className={`${ebGaramond.variable} ${inter.variable}`}>
-      <body className="antialiased min-h-screen bg-[#F7F5F7] text-neutral-900">
+      <body className="min-h-screen bg-[#F7F5F7] text-neutral-900">
         <Providers>{children}</Providers>
       </body>
     </html>
