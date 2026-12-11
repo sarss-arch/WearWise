@@ -12,6 +12,7 @@ export default function MasukPage() {
   const router = useRouter()
   const { showToast } = useToast()
 
+  const [logoError, setLogoError] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -76,10 +77,19 @@ export default function MasukPage() {
       style={{ backgroundImage: "url('/images/bg-login.png')" }}
     >
       <div className="w-full max-w-[440px]">
-        <Link href="/" className="block text-center mb-10">
-          <h1 className="text-5xl sm:text-[56px] font-normal tracking-tight text-black">
-            WearWise
-          </h1>
+        <Link href="/" className="flex justify-center mb-10">
+          {!logoError ? (
+            <img
+              src="/images/logo-wearwise.png"
+              alt="WearWise"
+              onError={() => setLogoError(true)}
+              className="h-16 sm:h-20 w-auto object-contain scale-125"
+            />
+          ) : (
+            <h1 className="text-5xl sm:text-[56px] font-normal tracking-tight text-black">
+              WearWise
+            </h1>
+          )}
         </Link>
 
         {errorMsg && (

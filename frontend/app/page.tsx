@@ -46,21 +46,21 @@ export default function BerandaPage() {
                 src="/images/logo-wearwise.png"
                 alt="WearWise"
                 onError={() => setLogoError(true)}
-                className="h-7 w-auto object-contain"
+                className="h-14 sm:h-16 w-auto object-contain scale-125 sm:scale-[1.35] origin-left"
               />
             ) : (
               <span className="text-3xl font-normal text-black">WearWise</span>
             )}
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             <Link href="/masuk">
-              <Button variant="ghost" size="sm">
+              <Button variant="ghost" size="md" className="!text-lg">
                 Masuk
               </Button>
             </Link>
             <Link href="/daftar">
-              <Button size="sm">Mulai</Button>
+              <Button size="sm" className="!text-lg px-7">Mulai</Button>
             </Link>
           </div>
         </div>

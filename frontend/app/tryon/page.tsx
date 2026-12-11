@@ -30,18 +30,9 @@ import { LoadingState } from '@/components/ui/states'
 import { useToast } from '@/components/ui/Toast'
 import { loadTryonHistory, saveTryonHistory } from '@/lib/mockWardrobe'
 
-type StyleFilter = 'All' | 'Kasual' | 'Formal'
+type StyleFilter = 'Semua' | 'Kasual' | 'Formal'
 type WardrobeTab = 'Atasan' | 'Bawahan'
 type StageMode = 'photo' | 'live' | 'rendering' | 'hd-result'
-
-interface WardrobeItem {
-  id: number | string
-  name: string
-  category: WardrobeTab
-  style: Exclude<StyleFilter, 'All'>
-  color: string
-  image?: string
-}
 
 interface MatchLook {
   score: number
@@ -52,72 +43,188 @@ interface MatchLook {
   reason: string
 }
 
+interface WardrobeItem {
+  id: number | string
+  name: string
+  category: WardrobeTab
+  isDress?: boolean
+  style: Exclude<StyleFilter, 'Semua'>
+  color: string
+  colorName: string
+  image: string
+  modelImage: string
+  look: MatchLook
+}
+
+interface ComboPreset {
+  topId: number | string | null
+  bottomId: number | string | null
+  title: string
+  modelImage: string
+  look: MatchLook
+}
+
+const BASE_MODEL_IMAGE = '/images/outfits/model-base.png'
+
 const COLOR_SWATCHES = [
-  '#111111',
-  '#8A8A8A',
-  '#F5F5F5',
-  '#E5D4C3',
-  '#EDE0D2',
-  '#DFC3AA',
-  '#F2D6BD',
-  '#EE9B9E',
-  '#B692D6',
-  '#8EB1E0',
-  '#3D5A80',
-  '#6B8E6E',
+  { hex: '#432C25', name: 'Cokelat Espresso' },
+  { hex: '#F3EAD9', name: 'Cream Gading' },
+  { hex: '#DDD6C9', name: 'Oatmeal Cream' },
+  { hex: '#889FB5', name: 'Biru Garis' },
+  { hex: '#262629', name: 'Hitam' },
+  { hex: '#78446F', name: 'Plum' },
 ]
 
 const WARDROBE_ITEMS: WardrobeItem[] = [
-  { id: 1, name: 'Cream Cardigan', category: 'Atasan', style: 'Kasual', color: '#EDE0D2' },
-  { id: 2, name: 'Black Fitted Tee', category: 'Atasan', style: 'Kasual', color: '#111111' },
-  { id: 3, name: 'Ivory Blouse', category: 'Atasan', style: 'Formal', color: '#F5F5F5' },
-  { id: 4, name: 'Sage Knit Top', category: 'Atasan', style: 'Kasual', color: '#6B8E6E' },
-  { id: 5, name: 'Soft Pink Shirt', category: 'Atasan', style: 'Formal', color: '#EE9B9E' },
-  { id: 6, name: 'Lavender Sweater', category: 'Atasan', style: 'Kasual', color: '#B692D6' },
-  { id: 7, name: 'Denim Blazer', category: 'Atasan', style: 'Formal', color: '#3D5A80' },
-  { id: 8, name: 'Oatmeal Trench', category: 'Atasan', style: 'Formal', color: '#E5D4C3' },
-  { id: 9, name: 'Black Leggings', category: 'Bawahan', style: 'Kasual', color: '#111111' },
-  { id: 10, name: 'Beige Trousers', category: 'Bawahan', style: 'Formal', color: '#DFC3AA' },
-  { id: 11, name: 'Sky Wide Jeans', category: 'Bawahan', style: 'Kasual', color: '#8EB1E0' },
-  { id: 12, name: 'Charcoal Skirt', category: 'Bawahan', style: 'Formal', color: '#8A8A8A' },
+  {
+    id: 1,
+    name: 'Blus Asimetris Espresso',
+    category: 'Atasan',
+    style: 'Formal',
+    color: '#432C25',
+    colorName: 'Cokelat Espresso',
+    image: '/images/outfits/garment-top-espresso.png',
+    modelImage: '/images/outfits/model-top-espresso.png',
+    look: {
+      score: 95,
+      label: 'Sangat Cocok',
+      colorHarmony: 96,
+      bodyShape: 94,
+      styleCompatibility: 95,
+      reason:
+        'Warna cokelat espresso mempertegas undertone hangat kulitmu, sementara potongan kerah asimetrisnya memberi siluet pinggang yang rapi dan elegan.',
+    },
+  },
+  {
+    id: 2,
+    name: 'Jaket Bomber Cream',
+    category: 'Atasan',
+    style: 'Kasual',
+    color: '#F3EAD9',
+    colorName: 'Cream Gading',
+    image: '/images/outfits/garment-outer-bomber.png',
+    modelImage: '/images/outfits/model-outer-bomber.png',
+    look: {
+      score: 93,
+      label: 'Sangat Cocok',
+      colorHarmony: 94,
+      bodyShape: 91,
+      styleCompatibility: 94,
+      reason:
+        'Nuansa cream gading membuat wajah tampak cerah dan volume lengan bomber menyeimbangkan proporsi bahu hingga pinggul dengan santai.',
+    },
+  },
+  {
+    id: 4,
+    name: 'Gaun Kemeja Garis Biru',
+    category: 'Atasan',
+    isDress: true,
+    style: 'Formal',
+    color: '#889FB5',
+    colorName: 'Biru Garis',
+    image: '/images/outfits/garment-dress-striped.png',
+    modelImage: '/images/outfits/model-dress-striped.png',
+    look: {
+      score: 96,
+      label: 'Sangat Cocok',
+      colorHarmony: 95,
+      bodyShape: 97,
+      styleCompatibility: 96,
+      reason:
+        'Motif garis vertikal memberi efek lebih jenjang, dan ikat pinggang A-line menonjolkan proporsi tubuh dengan rapi untuk gaya smart-casual.',
+    },
+  },
+  {
+    id: 3,
+    name: 'Celana Corduroy Lebar',
+    category: 'Bawahan',
+    style: 'Kasual',
+    color: '#DDD6C9',
+    colorName: 'Oatmeal Cream',
+    image: '/images/outfits/garment-bottom-corduroy.png',
+    modelImage: '/images/outfits/model-bottom-corduroy.png',
+    look: {
+      score: 94,
+      label: 'Sangat Cocok',
+      colorHarmony: 95,
+      bodyShape: 93,
+      styleCompatibility: 94,
+      reason:
+        'Potongan high-waist lebar dengan tekstur corduroy vertikal memanjangkan siluet kaki dan warna oatmeal cream sangat mudah dipadukan.',
+    },
+  },
 ]
 
-const LOOK_RESULTS: MatchLook[] = [
+// Daftar kombinasi Mix & Match (Atasan + Bawahan) sesuai PRD Hal. 15
+const MIX_MATCH_COMBOS: Record<string, { modelImage: string; look: MatchLook }> =
   {
-    score: 92,
-    label: 'Excellent Match',
-    colorHarmony: 95,
-    bodyShape: 90,
-    styleCompatibility: 92,
-    reason:
-      "The cream color complements your warm undertone, and the cardigan's silhouette matches your body shape.",
+    '1+3': {
+      modelImage: '/images/outfits/model-combo-espresso-corduroy.png',
+      look: {
+        score: 97,
+        label: 'Sangat Cocok',
+        colorHarmony: 98,
+        bodyShape: 96,
+        styleCompatibility: 97,
+        reason:
+          'Perpaduan earth-tone cokelat espresso dan celana corduroy oatmeal cream sangat harmonis untuk undertone hangat. Siluet blus asimetris pas badan dan celana lebar menyeimbangkan proporsi tubuh dengan elegan.',
+      },
+    },
+    '2+3': {
+      modelImage: '/images/outfits/model-combo-bomber-corduroy.png',
+      look: {
+        score: 95,
+        label: 'Sangat Cocok',
+        colorHarmony: 96,
+        bodyShape: 94,
+        styleCompatibility: 95,
+        reason:
+          'Gaya monokrom lembut cream gading dan oatmeal cream menciptakan tampilan kasual minimalis yang bersih, hangat, dan tampak lebih jenjang.',
+      },
+    },
+  }
+
+// Preset untuk tombol "Coba Tampilan Lain" & kartu "Rekomendasi Outfit AI"
+const AI_COMBO_PRESETS: ComboPreset[] = [
+  {
+    topId: 1,
+    bottomId: 3,
+    title: 'Blus Espresso + Corduroy',
+    modelImage: '/images/outfits/model-combo-espresso-corduroy.png',
+    look: MIX_MATCH_COMBOS['1+3'].look,
   },
   {
-    score: 88,
-    label: 'Great Match',
-    colorHarmony: 89,
-    bodyShape: 86,
-    styleCompatibility: 90,
-    reason:
-      'Soft neutral tones create an effortless proportion and balance your shoulder-to-waist ratio.',
+    topId: 2,
+    bottomId: 3,
+    title: 'Bomber Cream + Corduroy',
+    modelImage: '/images/outfits/model-combo-bomber-corduroy.png',
+    look: MIX_MATCH_COMBOS['2+3'].look,
   },
   {
-    score: 95,
-    label: 'Excellent Match',
-    colorHarmony: 96,
-    bodyShape: 94,
-    styleCompatibility: 95,
-    reason:
-      'High-contrast layering highlights your silhouette cleanly while keeping a refined minimalist vibe.',
+    topId: 4,
+    bottomId: null,
+    title: 'Gaun Garis Biru',
+    modelImage: '/images/outfits/model-dress-striped.png',
+    look: WARDROBE_ITEMS[2].look,
+  },
+  {
+    topId: 1,
+    bottomId: null,
+    title: 'Blus Espresso + Hitam',
+    modelImage: '/images/outfits/model-top-espresso.png',
+    look: WARDROBE_ITEMS[0].look,
   },
 ]
 
-const AI_RECOMMENDATIONS = [
-  { id: 1, title: 'Soft Neutral Look', accent: '#E5D4C3', lookIndex: 0 },
-  { id: 2, title: 'Minimal Chic', accent: '#D8C7D6', lookIndex: 1 },
-  { id: 3, title: 'Smart Casual', accent: '#C6D4E3', lookIndex: 2 },
-  { id: 4, title: 'Earth Tone', accent: '#D3D9CE', lookIndex: 0 },
-]
+const DEFAULT_LOOK: MatchLook = {
+  score: 90,
+  label: 'Cocok',
+  colorHarmony: 90,
+  bodyShape: 90,
+  styleCompatibility: 90,
+  reason:
+    'Pilih 1 Atasan dan 1 Bawahan di kolom Lemari Saya untuk melihat hasil Mix & Match dan skor kecocokan gabungannya.',
+}
 
 function SparkleIcon({ className = 'w-5 h-5' }: { className?: string }) {
   return (
@@ -150,32 +257,33 @@ export default function TryOnPage() {
   const recScrollRef = useRef<HTMLDivElement>(null)
 
   const [stageMode, setStageMode] = useState<StageMode>('photo')
-  const [styleFilter, setStyleFilter] = useState<StyleFilter>('All')
+  const [styleFilter, setStyleFilter] = useState<StyleFilter>('Semua')
   const [search, setSearch] = useState('')
   const [showColors, setShowColors] = useState(true)
   const [selectedColor, setSelectedColor] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<WardrobeTab>('Atasan')
+  // Default langsung menampilkan Mix & Match: Blus Espresso (slot 0) + Celana Corduroy (slot 1)
   const [slots, setSlots] = useState<(WardrobeItem | null)[]>([
     WARDROBE_ITEMS[0],
-    null,
+    WARDROBE_ITEMS[3],
     null,
     null,
   ])
   const [zoomed, setZoomed] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [lookIndex, setLookIndex] = useState(0)
-  const [imgError, setImgError] = useState(false)
+  const [presetIndex, setPresetIndex] = useState(0)
 
   // State Render HD (PRD Hal. 15)
   const [renderSeconds, setRenderSeconds] = useState(0)
   const [renderStatusText, setRenderStatusText] = useState('Dalam antrean...')
   const [hdResultImage, setHdResultImage] = useState<string | null>(null)
-  const [comparePos, setComparePos] = useState(50)
+  const [comparePos, setComparePos] = useState(55)
   const [ratingDetail, setRatingDetail] = useState(5)
   const [ratingColor, setRatingColor] = useState(5)
-  const [ratingNatural, setRatingNatural] = useState(4)
+  const [ratingNatural, setRatingNatural] = useState(5)
   const [feedbackSent, setFeedbackSent] = useState(false)
 
+  // Terima item yang dikirim dari halaman Beranda atau Lemari
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem('wearwise_tryon_item')
@@ -186,19 +294,27 @@ export default function TryOnPage() {
         color: string
         image?: string
       }
-      setSlots([
-        {
-          id: incoming.id,
-          name: incoming.name,
-          category: 'Atasan',
-          style: 'Kasual',
-          color: incoming.color,
-          image: incoming.image,
-        },
-        null,
-        null,
-        null,
-      ])
+
+      const matched = WARDROBE_ITEMS.find(
+        (w) =>
+          String(w.id) === String(incoming.id) ||
+          w.name.toLowerCase() === incoming.name.toLowerCase() ||
+          (incoming.image && w.image === incoming.image)
+      )
+
+      if (matched) {
+        const nextSlots: (WardrobeItem | null)[] = [null, null, null, null]
+        if (matched.category === 'Atasan') {
+          nextSlots[0] = matched
+          // Jika bukan gaun, pasangkan default dengan celana corduroy agar langsung terlihat Mix & Match
+          if (!matched.isDress) nextSlots[1] = WARDROBE_ITEMS[3]
+        } else {
+          nextSlots[1] = matched
+        }
+        setSlots(nextSlots)
+        setActiveTab(matched.category)
+      }
+
       sessionStorage.removeItem('wearwise_tryon_item')
     } catch {
       // abaikan
@@ -214,13 +330,42 @@ export default function TryOnPage() {
     return () => clearInterval(interval)
   }, [stageMode])
 
-  const currentLook = LOOK_RESULTS[lookIndex]
-  const activeTop = slots[0] ?? WARDROBE_ITEMS[0]
+  const activeTop = slots[0]
   const activeBottom = slots[1]
+
+  // Tentukan gambar model & skor berdasarkan kombinasi Atasan + Bawahan!
+  const comboKey =
+    activeTop && activeBottom ? `${activeTop.id}+${activeBottom.id}` : ''
+  const matchedCombo = comboKey ? MIX_MATCH_COMBOS[comboKey] : undefined
+
+  const activeModelImage = matchedCombo
+    ? matchedCombo.modelImage
+    : activeTop
+      ? activeTop.modelImage
+      : activeBottom
+        ? activeBottom.modelImage
+        : BASE_MODEL_IMAGE
+
+  const currentLook = matchedCombo
+    ? matchedCombo.look
+    : activeTop
+      ? activeTop.look
+      : activeBottom
+        ? activeBottom.look
+        : DEFAULT_LOOK
+
+  const currentOutfitName =
+    activeTop && activeBottom
+      ? `${activeTop.name} + ${activeBottom.name}`
+      : activeTop
+        ? activeTop.name
+        : activeBottom
+          ? activeBottom.name
+          : 'Tampilan Dasar'
 
   const filteredItems = WARDROBE_ITEMS.filter((item) => {
     if (item.category !== activeTab) return false
-    if (styleFilter !== 'All' && item.style !== styleFilter) return false
+    if (styleFilter !== 'Semua' && item.style !== styleFilter) return false
     if (selectedColor && item.color !== selectedColor) return false
     if (
       search.trim() &&
@@ -234,11 +379,33 @@ export default function TryOnPage() {
   const handleEquipItem = (item: WardrobeItem) => {
     setSlots((prev) => {
       const next = [...prev]
-      const targetIndex = item.category === 'Atasan' ? 0 : 1
-      next[targetIndex] = item
+      if (item.category === 'Atasan') {
+        next[0] = item
+        // Gaun adalah pakaian terusan, jadi lepas bawahan otomatis
+        if (item.isDress) next[1] = null
+      } else {
+        next[1] = item
+        // Jika sebelumnya pakai gaun, lepas gaunnya saat memilih bawahan
+        if (next[0]?.isDress) next[0] = null
+      }
       return next
     })
     setSaved(false)
+    if (stageMode === 'hd-result') setStageMode('photo')
+  }
+
+  const handleApplyPreset = (preset: ComboPreset, idx: number) => {
+    const top = WARDROBE_ITEMS.find((w) => w.id === preset.topId) ?? null
+    const bottom = WARDROBE_ITEMS.find((w) => w.id === preset.bottomId) ?? null
+    setSlots([top, bottom, null, null])
+    setPresetIndex(idx)
+    setSaved(false)
+    if (stageMode === 'hd-result') setStageMode('photo')
+  }
+
+  const handleTryAnotherLook = () => {
+    const nextIdx = (presetIndex + 1) % AI_COMBO_PRESETS.length
+    handleApplyPreset(AI_COMBO_PRESETS[nextIdx], nextIdx)
   }
 
   const handleRemoveSlot = (index: number) => {
@@ -255,23 +422,22 @@ export default function TryOnPage() {
     setFeedbackSent(false)
     setStageMode('rendering')
 
-    // Simulasi antrean GPU (POST /tryon -> GET /tryon/{job_id} tiap 3 detik)
-    setTimeout(() => setRenderStatusText('Diproses oleh worker GPU...'), 1100)
+    // Simulasi antrean GPU (POST /tryon dengan { top_id, bottom_id } sesuai PRD Hal. 15)
+    setTimeout(
+      () => setRenderStatusText('Memproses simulasi kualitas HD...'),
+      900
+    )
     setTimeout(() => {
-      const resultUrl = capturedFrame ?? '/images/tryon-model.jpg'
+      const resultUrl = capturedFrame ?? activeModelImage
       setHdResultImage(resultUrl)
       setStageMode('hd-result')
 
-      const outfitName = activeBottom
-        ? `${activeTop.name} + ${activeBottom.name}`
-        : activeTop.name
-
       const newHistory = {
         id: `job-${Date.now()}`,
-        outfit_name: outfitName,
-        top_name: activeTop.name,
+        outfit_name: currentOutfitName,
+        top_name: activeTop?.name ?? currentOutfitName,
         bottom_name: activeBottom?.name,
-        top_color: activeTop.color,
+        top_color: activeTop?.color ?? '#262629',
         bottom_color: activeBottom?.color,
         status: 'done' as const,
         trigger: 'user' as const,
@@ -283,22 +449,24 @@ export default function TryOnPage() {
           minute: '2-digit',
         }),
         duration_s: 3,
-        result_url: capturedFrame,
+        result_url: resultUrl,
       }
       saveTryonHistory([newHistory, ...loadTryonHistory()])
       showToast('Render HD selesai & tersimpan ke Riwayat!', 'success')
-    }, 2800)
+    }, 2400)
   }
 
   const handleSendFeedback = () => {
     setFeedbackSent(true)
-    showToast('Penilaian try-on berhasil dikirim. Terima kasih!', 'success')
+    showToast(
+      'Penilaian coba virtual berhasil dikirim. Terima kasih!',
+      'success'
+    )
   }
 
   const handleReset = () => {
     setSlots([null, null, null, null])
     setZoomed(false)
-    setLookIndex(0)
     setSaved(false)
     setStageMode('photo')
   }
@@ -318,22 +486,27 @@ export default function TryOnPage() {
   return (
     <AppShell>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* KOLOM KIRI: My Wardrobe (Persis Desain Kamu) */}
+        {/* KOLOM KIRI: Lemari Saya (Pilih Atasan + Bawahan untuk Mix & Match) */}
         <section className="lg:col-span-3 bg-white rounded-2xl border border-[#EAE4EB] shadow-xs p-4 flex flex-col max-h-[700px]">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-xl font-normal text-black">My Wardrobe</h2>
+            <div>
+              <h2 className="text-xl font-normal text-black">Lemari Saya</h2>
+              <p className="text-[11px] font-sans text-[#78446F]">
+                Pilih Atasan &amp; Bawahan untuk Mix &amp; Match
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => router.push('/lemari/tambah')}
-              title="Add new clothes"
-              className="w-7 h-7 rounded-full bg-[#78446F] hover:bg-[#65375D] text-white flex items-center justify-center transition-colors cursor-pointer"
+              title="Tambah pakaian baru"
+              className="w-7 h-7 rounded-full bg-[#78446F] hover:bg-[#65375D] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <Plus className="w-4 h-4" />
             </button>
           </div>
 
           <div className="flex items-center gap-2 mb-3">
-            {(['All', 'Kasual', 'Formal'] as StyleFilter[]).map((filter) => (
+            {(['Semua', 'Kasual', 'Formal'] as StyleFilter[]).map((filter) => (
               <button
                 key={filter}
                 type="button"
@@ -355,7 +528,7 @@ export default function TryOnPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search your clothes..."
+              placeholder="Cari pakaianmu..."
               className="w-full bg-transparent text-xs text-neutral-800 placeholder:text-neutral-500 focus:outline-none"
             />
           </div>
@@ -366,7 +539,7 @@ export default function TryOnPage() {
               onClick={() => setShowColors(!showColors)}
               className="w-full flex items-center justify-between text-sm text-black mb-2 cursor-pointer"
             >
-              <span>Color</span>
+              <span>Warna</span>
               {showColors ? (
                 <ChevronUp className="w-4 h-4 text-[#78446F]" />
               ) : (
@@ -375,20 +548,22 @@ export default function TryOnPage() {
             </button>
 
             {showColors && (
-              <div className="grid grid-cols-7 gap-2">
-                {COLOR_SWATCHES.map((hex) => {
-                  const isSelected = selectedColor === hex
+              <div className="grid grid-cols-6 gap-2">
+                {COLOR_SWATCHES.map((swatch) => {
+                  const isSelected = selectedColor === swatch.hex
                   return (
                     <button
-                      key={hex}
+                      key={swatch.hex}
                       type="button"
-                      onClick={() => setSelectedColor(isSelected ? null : hex)}
-                      style={{ backgroundColor: hex }}
-                      title={hex}
+                      onClick={() =>
+                        setSelectedColor(isSelected ? null : swatch.hex)
+                      }
+                      style={{ backgroundColor: swatch.hex }}
+                      title={swatch.name}
                       className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
                         isSelected
                           ? 'ring-2 ring-[#78446F] ring-offset-1 scale-110 border-white'
-                          : 'border-black/10 hover:scale-110'
+                          : 'border-black/15 hover:scale-110'
                       }`}
                     />
                   )
@@ -417,25 +592,31 @@ export default function TryOnPage() {
           <div className="flex-1 overflow-y-auto pr-1 grid grid-cols-2 gap-3 content-start">
             {filteredItems.length === 0 ? (
               <p className="col-span-2 text-center text-xs text-neutral-400 py-8">
-                No clothes found.
+                Pakaian tidak ditemukan.
               </p>
             ) : (
               filteredItems.map((item) => {
-                const isEquipped = slots.some((s) => s?.id === item.id)
+                const isEquipped =
+                  activeTop?.id === item.id || activeBottom?.id === item.id
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => handleEquipItem(item)}
-                    className={`aspect-[4/5] rounded-xl bg-[#DCDADC] hover:bg-[#D2CFD3] p-2.5 flex flex-col items-center justify-between transition-all cursor-pointer border-2 ${
-                      isEquipped ? 'border-[#78446F]' : 'border-transparent'
+                    className={`aspect-[4/5] rounded-xl bg-[#F3EDF4] hover:bg-[#EAE0EC] p-2 flex flex-col items-center justify-between transition-all cursor-pointer border-2 ${
+                      isEquipped
+                        ? 'border-[#78446F] shadow-xs'
+                        : 'border-transparent'
                     }`}
                   >
-                    <div
-                      className="w-10 h-10 rounded-full mt-3 border border-black/10 shadow-xs"
-                      style={{ backgroundColor: item.color }}
-                    />
-                    <span className="text-[11px] text-neutral-700 text-center leading-tight line-clamp-2">
+                    <div className="flex-1 w-full flex items-center justify-center overflow-hidden">
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="w-full h-full object-contain drop-shadow-xs"
+                      />
+                    </div>
+                    <span className="mt-1 text-[11px] text-neutral-800 text-center leading-tight line-clamp-2">
                       {item.name}
                     </span>
                   </button>
@@ -445,10 +626,10 @@ export default function TryOnPage() {
           </div>
         </section>
 
-        {/* KOLOM TENGAH: Stage Virtual Try-On + Mode Live Camera & Render HD */}
+        {/* KOLOM TENGAH: Panggung Coba Virtual + Kamera Live & Render HD */}
         <section className="lg:col-span-6 flex flex-col">
-          {/* Toggle Mode Photo vs Live Camera (PRD Hal. 15) */}
-          <div className="mb-3 flex items-center justify-between gap-2">
+          {/* Toggle Mode Foto vs Kamera Live (PRD Hal. 15) */}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center rounded-full bg-[#EFE4EE] p-1">
               <button
                 type="button"
@@ -460,7 +641,7 @@ export default function TryOnPage() {
                 }`}
               >
                 <ImageIcon className="w-3.5 h-3.5" />
-                <span>Photo Try-On</span>
+                <span>Coba Foto</span>
               </button>
               <button
                 type="button"
@@ -472,7 +653,7 @@ export default function TryOnPage() {
                 }`}
               >
                 <Camera className="w-3.5 h-3.5" />
-                <span>Live Preview (FPS)</span>
+                <span>Pratinjau Live (FPS)</span>
               </button>
             </div>
 
@@ -486,12 +667,12 @@ export default function TryOnPage() {
             </button>
           </div>
 
-          <div className="relative flex-1 min-h-[520px] lg:min-h-[560px] rounded-2xl overflow-hidden bg-[#E7E2DF] border border-[#E5DDE6] shadow-xs flex items-center justify-center">
+          <div className="relative flex-1 min-h-[520px] lg:min-h-[560px] rounded-2xl overflow-hidden bg-gradient-to-b from-[#F5F0F5] via-[#EDE6EE] to-[#E3D9E4] border border-[#E5DDE6] shadow-xs flex items-center justify-center">
             {stageMode === 'live' ? (
               <LiveTryOn
-                activeGarmentName={activeTop.name}
-                activeGarmentColor={activeTop.color}
-                activeGarmentImage={activeTop.image}
+                activeGarmentName={currentOutfitName}
+                activeGarmentColor={activeTop?.color ?? activeBottom?.color ?? '#432C25'}
+                activeGarmentImage={activeTop?.image ?? activeBottom?.image}
                 onRenderHD={(frame) => handleStartRenderHD(frame)}
                 onFallbackToPhoto={() => setStageMode('photo')}
               />
@@ -500,7 +681,7 @@ export default function TryOnPage() {
                 <LoadingState
                   variant="generating"
                   title={renderStatusText}
-                  subtitle={`Sedang membuat hasil Render HD (${renderSeconds} detik). Mohon tunggu sebentar...`}
+                  subtitle={`Sedang memproses ${currentOutfitName} kualitas HD (${renderSeconds} detik)...`}
                 />
               </div>
             ) : stageMode === 'hd-result' ? (
@@ -514,7 +695,7 @@ export default function TryOnPage() {
                     {hdResultImage && (
                       <a
                         href={hdResultImage}
-                        download="wearwise-tryon-hd.jpg"
+                        download="wearwise-coba-virtual-hd.png"
                         className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#EFE4EE] text-[#5B2E53] text-xs font-sans"
                       >
                         <Download className="w-3.5 h-3.5" />
@@ -531,30 +712,35 @@ export default function TryOnPage() {
                   </div>
                 </div>
 
-                {/* Slider Sebelum / Sesudah */}
-                <div className="relative flex-1 min-h-[300px] rounded-xl overflow-hidden bg-[#ECE6EC] border border-[#E5DBE6]">
-                  <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-[#EDE8E4] to-[#D4CBC5]">
-                    <span className="text-xs font-sans text-neutral-600">
-                      Foto Sebelum
+                {/* Slider Sebelum (Model Dasar) vs Sesudah (Hasil Mix & Match HD) */}
+                <div className="relative flex-1 min-h-[320px] rounded-xl overflow-hidden bg-gradient-to-b from-[#F5F0F5] to-[#E6DCE7] border border-[#E5DBE6]">
+                  <img
+                    src={BASE_MODEL_IMAGE}
+                    alt="Sebelum"
+                    className="absolute inset-0 w-full h-full object-contain py-3"
+                  />
+                  <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-white/85 text-[11px] font-sans text-neutral-700">
+                    Sebelum
+                  </span>
+
+                  <div
+                    className="absolute inset-0 overflow-hidden"
+                    style={{ clipPath: `inset(0 ${100 - comparePos}% 0 0)` }}
+                  >
+                    <img
+                      src={hdResultImage ?? activeModelImage}
+                      alt="Sesudah Render HD"
+                      className="w-full h-full object-contain py-3 bg-gradient-to-b from-[#F5F0F5] to-[#E6DCE7]"
+                    />
+                    <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#78446F] text-white text-[11px] font-sans">
+                      Sesudah (HD)
                     </span>
                   </div>
+
                   <div
-                    className="absolute inset-y-0 left-0 overflow-hidden bg-gradient-to-b from-[#EFE4EE] to-[#D6BBD3] border-r-2 border-white flex items-center justify-center"
-                    style={{ width: `${comparePos}%` }}
-                  >
-                    {hdResultImage && !imgError ? (
-                      <img
-                        src={hdResultImage}
-                        alt="Hasil HD"
-                        onError={() => setImgError(true)}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span className="text-xs font-sans text-[#5B2E53] font-medium px-3">
-                        Hasil Render HD ({activeTop.name})
-                      </span>
-                    )}
-                  </div>
+                    className="pointer-events-none absolute inset-y-0 w-0.5 bg-white shadow-md"
+                    style={{ left: `${comparePos}%` }}
+                  />
 
                   <input
                     type="range"
@@ -571,7 +757,7 @@ export default function TryOnPage() {
                 <div className="mt-4 rounded-xl bg-[#F6EFF6] border border-[#E5D6E4] p-3.5">
                   <div className="flex items-center justify-between mb-2">
                     <p className="text-xs font-semibold text-[#5B2E53] font-sans">
-                      Beri Penilaian Hasil Try-On (1–5)
+                      Beri Penilaian Hasil Coba Virtual (1–5)
                     </p>
                     {feedbackSent ? (
                       <span className="text-xs font-sans text-[#2F855A]">
@@ -590,9 +776,17 @@ export default function TryOnPage() {
 
                   <div className="grid grid-cols-3 gap-2 text-xs font-sans">
                     {[
-                      { label: 'Detail', val: ratingDetail, set: setRatingDetail },
+                      {
+                        label: 'Detail',
+                        val: ratingDetail,
+                        set: setRatingDetail,
+                      },
                       { label: 'Warna', val: ratingColor, set: setRatingColor },
-                      { label: 'Kealamian', val: ratingNatural, set: setRatingNatural },
+                      {
+                        label: 'Kealamian',
+                        val: ratingNatural,
+                        set: setRatingNatural,
+                      },
                     ].map((r) => (
                       <div key={r.label} className="text-center">
                         <p className="text-[11px] text-neutral-600 mb-1">
@@ -622,36 +816,23 @@ export default function TryOnPage() {
                 </div>
               </div>
             ) : (
-              /* MODE PHOTO TRY-ON (PERSIS DESAIN KAMU) */
+              /* MODE COBA FOTO: MIX & MATCH ATASAN + BAWAHAN LANGSUNG DI MODEL */
               <>
-                {!imgError ? (
-                  <img
-                    src="/images/tryon-model.jpg"
-                    alt="Try On Model"
-                    onError={() => setImgError(true)}
-                    className={`w-full h-full object-cover transition-transform duration-300 ${
-                      zoomed ? 'scale-115' : 'scale-100'
-                    }`}
-                  />
-                ) : (
-                  <div
-                    className={`w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#EDE8E4] via-[#DFD8D3] to-[#C8BFB8] text-neutral-600 transition-transform duration-300 ${
-                      zoomed ? 'scale-110' : 'scale-100'
-                    }`}
-                  >
-                    <div className="w-28 h-28 rounded-full bg-white/60 flex items-center justify-center mb-3 shadow-xs">
-                      <User className="w-12 h-12 text-[#78446F]/60 stroke-[1.5]" />
-                    </div>
-                    <p className="text-base text-neutral-700">
-                      Model Preview Area
-                    </p>
-                    <p className="text-xs text-neutral-500 mt-1">
-                      Add photo at <code>public/images/tryon-model.jpg</code>
-                    </p>
-                  </div>
-                )}
+                <img
+                  key={activeModelImage}
+                  src={activeModelImage}
+                  alt={currentOutfitName}
+                  className={`h-full max-h-[540px] w-auto object-contain py-4 drop-shadow-[0_14px_24px_rgba(32,16,30,0.2)] transition-transform duration-300 ${
+                    zoomed ? 'scale-115' : 'scale-100'
+                  }`}
+                />
 
-                {/* 4 Slot Outfit Melayang di Kiri */}
+                {/* Badge Nama Padu Padan Aktif di Bawah */}
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-white/85 backdrop-blur-sm border border-white text-xs font-sans text-[#5B2E53] shadow-xs whitespace-nowrap">
+                  {currentOutfitName}
+                </div>
+
+                {/* 4 Slot Outfit Melayang di Kiri (Slot 1 = Atasan, Slot 2 = Bawahan) */}
                 <div className="absolute left-3.5 top-4 bottom-16 w-[84px] sm:w-[96px] rounded-2xl bg-white/95 backdrop-blur-sm shadow-md border border-white/70 flex flex-col divide-y divide-[#EAE4EB] overflow-hidden z-10">
                   {slots.map((slotItem, idx) => (
                     <div
@@ -663,30 +844,23 @@ export default function TryOnPage() {
                           <button
                             type="button"
                             onClick={() => handleRemoveSlot(idx)}
-                            title="Remove item"
+                            title="Lepas pakaian"
                             className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-neutral-200 hover:bg-neutral-300 text-neutral-700 flex items-center justify-center cursor-pointer"
                           >
                             <X className="w-2.5 h-2.5" />
                           </button>
-                          {slotItem.image ? (
-                            <img
-                              src={slotItem.image}
-                              alt={slotItem.name}
-                              className="w-10 h-10 rounded-lg object-cover mb-1"
-                            />
-                          ) : (
-                            <span
-                              className="w-7 h-7 rounded-full border border-black/10 mb-1"
-                              style={{ backgroundColor: slotItem.color }}
-                            />
-                          )}
+                          <img
+                            src={slotItem.image}
+                            alt={slotItem.name}
+                            className="w-11 h-11 object-contain mb-1"
+                          />
                           <span className="text-[10px] leading-tight text-neutral-700 line-clamp-2">
                             {slotItem.name}
                           </span>
                         </>
                       ) : (
-                        <span className="text-[10px] text-neutral-300">
-                          {idx === 0 ? 'Top' : idx === 1 ? 'Bottom' : ''}
+                        <span className="text-[10px] text-neutral-400 font-sans">
+                          {idx === 0 ? 'Atasan' : idx === 1 ? 'Bawahan' : ''}
                         </span>
                       )}
                     </div>
@@ -698,7 +872,7 @@ export default function TryOnPage() {
                   <button
                     type="button"
                     onClick={handleReset}
-                    title="Reset outfit"
+                    title="Atur ulang tampilan"
                     className="w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-xs flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <RotateCw className="w-4 h-4" />
@@ -706,7 +880,7 @@ export default function TryOnPage() {
                   <button
                     type="button"
                     onClick={() => setZoomed(!zoomed)}
-                    title={zoomed ? 'Zoom out' : 'Zoom in'}
+                    title={zoomed ? 'Perkecil' : 'Perbesar'}
                     className="w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-xs flex items-center justify-center transition-colors cursor-pointer"
                   >
                     {zoomed ? (
@@ -723,7 +897,15 @@ export default function TryOnPage() {
           <div className="mt-4 flex flex-col sm:flex-row items-center gap-3">
             <button
               type="button"
-              onClick={() => setSaved(!saved)}
+              onClick={() => {
+                setSaved(!saved)
+                showToast(
+                  !saved
+                    ? `Padu padan "${currentOutfitName}" disimpan!`
+                    : 'Dihapus dari tampilan tersimpan.',
+                  'info'
+                )
+              }}
               className={`w-full sm:w-[38%] py-2.5 px-5 rounded-full border text-base flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                 saved
                   ? 'bg-[#E5D3E3] border-[#78446F] text-[#5B2E53]'
@@ -735,31 +917,30 @@ export default function TryOnPage() {
                   saved ? 'fill-current text-[#78446F]' : ''
                 }`}
               />
-              {saved ? 'Saved!' : 'Save Outfit'}
+              {saved ? 'Tersimpan!' : 'Simpan Tampilan'}
             </button>
 
             <button
               type="button"
-              onClick={() => {
-                setLookIndex((prev) => (prev + 1) % LOOK_RESULTS.length)
-                setSaved(false)
-              }}
+              onClick={handleTryAnotherLook}
               className="w-full sm:flex-1 py-2.5 px-6 rounded-full bg-[#78446F] hover:bg-[#64365C] text-white text-base flex items-center justify-center gap-2.5 shadow-xs transition-colors cursor-pointer"
             >
               <HangerIcon className="w-5 h-5" />
-              Try Another Look
+              Coba Tampilan Lain
             </button>
           </div>
         </section>
 
-        {/* KOLOM KANAN: Match Score & AI Recommendations (Persis Desain Kamu) */}
+        {/* KOLOM KANAN: Skor Kecocokan & Rekomendasi Mix & Match AI */}
         <section className="lg:col-span-3 bg-white rounded-2xl border border-[#EAE4EB] shadow-xs p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-start justify-between gap-2 pb-4 border-b border-[#EFEAEF]">
               <div>
                 <div className="flex items-center gap-1.5">
                   <SparkleIcon className="w-4 h-4 text-[#78446F]" />
-                  <h2 className="text-xl font-normal text-black">Match Score</h2>
+                  <h2 className="text-xl font-normal text-black">
+                    Skor Kecocokan
+                  </h2>
                 </div>
                 <p className="text-5xl sm:text-[54px] font-normal text-black leading-none mt-2.5">
                   {currentLook.score}
@@ -799,23 +980,23 @@ export default function TryOnPage() {
 
             <div className="mt-4">
               <h3 className="text-lg font-normal text-black mb-3">
-                Match Breakdown
+                Rincian Kecocokan
               </h3>
 
               <div className="space-y-3.5">
                 {[
                   {
-                    label: 'Color Harmony',
+                    label: 'Harmoni Warna',
                     value: currentLook.colorHarmony,
                     icon: <Palette className="w-4 h-4" />,
                   },
                   {
-                    label: 'Body Shape Compatibility',
+                    label: 'Kecocokan Bentuk Tubuh',
                     value: currentLook.bodyShape,
                     icon: <User className="w-4 h-4" />,
                   },
                   {
-                    label: 'Style Compatibility',
+                    label: 'Keserasian Gaya',
                     value: currentLook.styleCompatibility,
                     icon: <HangerIcon className="w-4 h-4" />,
                   },
@@ -847,7 +1028,7 @@ export default function TryOnPage() {
               <div className="mt-4 rounded-xl bg-[#EFE6EE] p-3.5">
                 <div className="flex items-center gap-1.5 text-sm font-semibold text-black">
                   <Lightbulb className="w-4 h-4 text-[#78446F]" />
-                  <span>Why It Suits You?</span>
+                  <span>Kenapa Cocok Untukmu?</span>
                 </div>
                 <p className="mt-1 text-xs text-neutral-700 leading-relaxed">
                   {currentLook.reason}
@@ -860,7 +1041,7 @@ export default function TryOnPage() {
             <div className="flex items-center gap-1.5 mb-3">
               <SparkleIcon className="w-4 h-4 text-[#78446F]" />
               <h3 className="text-lg font-normal text-black">
-                AI Outfit Recommendations
+                Rekomendasi Padu Padan AI
               </h3>
             </div>
 
@@ -868,7 +1049,7 @@ export default function TryOnPage() {
               <button
                 type="button"
                 onClick={() => scrollRecommendations('left')}
-                aria-label="Scroll left"
+                aria-label="Geser kiri"
                 className="absolute -left-2 z-10 w-6 h-6 rounded-full bg-white border border-[#E5DDE6] shadow-xs flex items-center justify-center text-[#78446F] hover:bg-[#F7F3F7] cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -878,28 +1059,38 @@ export default function TryOnPage() {
                 ref={recScrollRef}
                 className="flex gap-2.5 overflow-x-auto px-3 py-1 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
-                {AI_RECOMMENDATIONS.map((rec) => (
-                  <button
-                    key={rec.id}
-                    type="button"
-                    onClick={() => setLookIndex(rec.lookIndex)}
-                    className="w-24 h-32 shrink-0 rounded-xl bg-[#DCDADC] hover:ring-2 hover:ring-[#78446F] p-2 flex flex-col items-center justify-end transition-all cursor-pointer"
-                  >
-                    <span
-                      className="w-8 h-8 rounded-full mb-auto mt-4 border border-black/10"
-                      style={{ backgroundColor: rec.accent }}
-                    />
-                    <span className="text-[10px] text-neutral-700 text-center leading-tight">
-                      {rec.title}
-                    </span>
-                  </button>
-                ))}
+                {AI_COMBO_PRESETS.map((preset, idx) => {
+                  const isActive = activeModelImage === preset.modelImage
+                  return (
+                    <button
+                      key={preset.title}
+                      type="button"
+                      onClick={() => handleApplyPreset(preset, idx)}
+                      className={`w-24 h-32 shrink-0 rounded-xl bg-[#F3EDF4] p-1.5 flex flex-col items-center justify-between transition-all cursor-pointer border-2 ${
+                        isActive
+                          ? 'border-[#78446F]'
+                          : 'border-transparent hover:border-[#C9AEC5]'
+                      }`}
+                    >
+                      <div className="flex-1 w-full flex items-center justify-center overflow-hidden">
+                        <img
+                          src={preset.modelImage}
+                          alt={preset.title}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <span className="mt-1 text-[10px] text-neutral-800 text-center leading-tight line-clamp-2">
+                        {preset.title}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
 
               <button
                 type="button"
                 onClick={() => scrollRecommendations('right')}
-                aria-label="Scroll right"
+                aria-label="Geser kanan"
                 className="absolute -right-2 z-10 w-6 h-6 rounded-full bg-white border border-[#E5DDE6] shadow-xs flex items-center justify-center text-[#78446F] hover:bg-[#F7F3F7] cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" />

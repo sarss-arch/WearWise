@@ -15,7 +15,15 @@ import { OUTFITS, type Category } from '@/data/outfits'
 import GarmentPreview from '@/components/GarmentPreview'
 import { AppShell } from '@/components/AppShell'
 
-export default function RekomendasiPage() {
+const CATEGORY_LABELS: Record<Category, string> = {
+  All: 'Semua',
+  Tops: 'Atasan',
+  Outerwear: 'Luaran',
+  Bottoms: 'Bawahan',
+  Dresses: 'Gaun',
+}
+
+export default function BerandaPage() {
   const router = useRouter()
   const [isFemale, setIsFemale] = useState(true)
   const [category, setCategory] = useState<Category>('All')
@@ -75,12 +83,14 @@ export default function RekomendasiPage() {
   const nextSecondOutfit = filteredOutfits[nextSecondIndex]
 
   const handleNext = useCallback(() => {
+    if (count <= 1) return
     setDirection(1)
     setActiveIndex((prev) => (prev + 1) % count)
     setSelectedColorIndex(0)
   }, [count])
 
   const handlePrev = useCallback(() => {
+    if (count <= 1) return
     setDirection(-1)
     setActiveIndex((prev) => (prev - 1 + count) % count)
     setSelectedColorIndex(0)
@@ -105,8 +115,8 @@ export default function RekomendasiPage() {
     _event: MouseEvent | TouchEvent | PointerEvent,
     info: PanInfo
   ) => {
-    if (info.offset.x < -60) handleNext()
-    else if (info.offset.x > 60) handlePrev()
+    if (info.offset.x < -50) handleNext()
+    else if (info.offset.x > 50) handlePrev()
   }
 
   useEffect(() => {
@@ -143,18 +153,18 @@ export default function RekomendasiPage() {
 
   return (
     <AppShell fullBleed>
-      <div className="relative w-full h-[calc(100vh-72px)] min-h-[560px] overflow-hidden flex flex-col justify-between py-4 px-4 sm:px-8 select-none">
+      <div className="relative w-full min-h-[calc(100vh-72px)] lg:h-[calc(100vh-72px)] overflow-hidden flex flex-col justify-between py-4 px-3 sm:px-8 pb-20 md:pb-5 select-none">
         {/* Background Foto Walk-In Closet */}
         <img
           src="/images/bg-home-closet.jpg"
-          alt="WearWise Closet Background"
+          alt="Latar Lemari WearWise"
           className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center"
         />
 
         {/* Overlay Lembut */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3F7]/45 via-white/25 to-[#EFE7EF]/60 backdrop-blur-[1px]" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#2A1727]/20 via-white/15 to-[#EFE7EF]/55 backdrop-blur-[1px]" />
 
-        {/* Top Category Pill */}
+        {/* Pil Kategori Atas */}
         <div className="relative z-20 flex justify-center shrink-0">
           <div className="flex items-center gap-1 flex-wrap justify-center rounded-full bg-white/85 backdrop-blur-md border border-white/90 p-1 shadow-sm">
             {categories.map((cat) => {
@@ -164,7 +174,7 @@ export default function RekomendasiPage() {
                   key={cat}
                   type="button"
                   onClick={() => handleCategoryChange(cat)}
-                  className={`relative px-4 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm tracking-wide transition-colors cursor-pointer ${
+                  className={`relative px-3.5 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm tracking-wide transition-colors cursor-pointer ${
                     isActive
                       ? 'text-white font-medium'
                       : 'text-[#6A4564] hover:text-[#4A2545]'
@@ -181,20 +191,20 @@ export default function RekomendasiPage() {
                       className="absolute inset-0 rounded-full bg-[#78446F] shadow-xs"
                     />
                   )}
-                  <span className="relative z-10">{cat}</span>
+                  <span className="relative z-10">{CATEGORY_LABELS[cat]}</span>
                 </button>
               )
             })}
           </div>
         </div>
 
-        {/* Left Floating Quick Controls */}
+        {/* Kontrol Cepat Kiri */}
         <aside className="hidden sm:flex absolute left-5 top-1/2 -translate-y-1/2 z-20 flex-col items-center gap-3">
           <div className="flex flex-col items-center gap-2 rounded-full bg-white/85 backdrop-blur-md border border-white/90 p-2 shadow-md">
             <button
               type="button"
               onClick={() => router.push('/lemari')}
-              title="Open My Wardrobe"
+              title="Buka Lemari Saya"
               className="w-9 h-9 rounded-full bg-[#78446F] text-white flex items-center justify-center shadow-xs hover:bg-[#64365C] transition-colors cursor-pointer"
             >
               <Shirt className="w-4 h-4" />
@@ -202,7 +212,7 @@ export default function RekomendasiPage() {
             <button
               type="button"
               onClick={toggleSave}
-              title="Favorite Item"
+              title="Simpan Favorit"
               className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 isSaved
                   ? 'bg-[#EFE0EE] text-[#78446F]'
@@ -216,71 +226,76 @@ export default function RekomendasiPage() {
           <button
             type="button"
             onClick={handleShuffle}
-            title="Shuffle Wardrobe Look"
+            title="Acak Tampilan Lemari"
             className="w-9 h-9 rounded-full bg-white/85 backdrop-blur-md border border-white/90 flex items-center justify-center text-[#78446F] hover:bg-white shadow-sm transition-colors cursor-pointer"
           >
             <Shuffle className="w-4 h-4" />
           </button>
         </aside>
 
-        {/* Interactive Display Carousel Stage */}
+        {/* Panggung Carousel Interaktif */}
         <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center my-2">
-          <h2 className="pointer-events-none absolute top-0 text-center text-5xl sm:text-7xl tracking-[0.14em] font-normal text-[#5B2E53]/20 uppercase">
+          {/* Tulisan WearWise Warna Putih */}
+          <h2 className="pointer-events-none absolute top-0 text-center text-4xl sm:text-6xl lg:text-7xl tracking-[0.16em] font-normal text-white/90 drop-shadow-[0_2px_14px_rgba(0,0,0,0.22)] uppercase">
             WearWise
           </h2>
 
-          <div className="relative w-full max-w-5xl flex items-center justify-center">
-            {/* Prev */}
-            <button
-              type="button"
-              onClick={handlePrev}
-              aria-label="Previous item"
-              className="absolute left-0 sm:left-4 md:left-14 z-30 w-10 h-10 rounded-full bg-white/90 hover:bg-[#78446F] text-[#78446F] hover:text-white border border-white shadow-md flex items-center justify-center transition-all active:scale-95 cursor-pointer"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
+          <div className="relative w-full max-w-5xl flex items-center justify-center pt-4">
+            {/* Tombol Sebelumnya */}
+            {count > 1 && (
+              <button
+                type="button"
+                onClick={handlePrev}
+                aria-label="Item sebelumnya"
+                className="absolute left-0 sm:left-4 md:left-14 z-30 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/90 hover:bg-[#78446F] text-[#78446F] hover:text-white border border-white shadow-md flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
 
             {/* Kartu Kaca Kiri */}
-            <motion.button
-              type="button"
-              key={`prev-${prevOutfit.id}`}
-              onClick={handlePrev}
-              initial={{ opacity: 0, x: -30 }}
-              animate={{ opacity: 1, x: 0 }}
-              whileHover={{ scale: 1.04 }}
-              className="hidden md:flex flex-col items-center justify-between w-40 h-52 p-3.5 mr-7 rounded-2xl bg-white/75 backdrop-blur-md border border-white/85 shadow-lg text-center cursor-pointer"
-            >
-              <GarmentPreview
-                type={prevOutfit.garmentType}
-                color={prevOutfit.colors[0].hex}
-                imageUrl={prevOutfit.garmentImage}
-                variant="card"
-                className="w-24 h-28"
-              />
-              <div>
-                <p className="text-xs font-medium text-neutral-900 line-clamp-1">
-                  {prevOutfit.name}
-                </p>
-                <p className="text-[11px] text-[#78446F] font-sans mt-0.5">
-                  {prevOutfit.styleTag} · {prevOutfit.matchScore}% Match
-                </p>
-              </div>
-            </motion.button>
+            {count > 1 && (
+              <motion.button
+                type="button"
+                key={`prev-${prevOutfit.id}`}
+                onClick={handlePrev}
+                initial={{ opacity: 0, x: -30 }}
+                animate={{ opacity: 1, x: 0 }}
+                whileHover={{ scale: 1.04 }}
+                className="hidden md:flex flex-col items-center justify-between w-40 h-52 p-3.5 mr-7 rounded-2xl bg-white/75 backdrop-blur-md border border-white/85 shadow-lg text-center cursor-pointer"
+              >
+                <GarmentPreview
+                  type={prevOutfit.garmentType}
+                  color={prevOutfit.colors[0].hex}
+                  imageUrl={prevOutfit.garmentImage}
+                  variant="card"
+                  className="w-24 h-28 drop-shadow-sm"
+                />
+                <div>
+                  <p className="text-xs font-medium text-neutral-900 line-clamp-1">
+                    {prevOutfit.name}
+                  </p>
+                  <p className="text-[11px] text-[#78446F] font-sans mt-0.5">
+                    {prevOutfit.styleTag} · {prevOutfit.matchScore}% Cocok
+                  </p>
+                </div>
+              </motion.button>
+            )}
 
-            {/* Model Preview Tengah */}
-            <div className="relative w-[220px] sm:w-[260px] h-[44vh] max-h-[360px] min-h-[250px] flex items-end justify-center">
+            {/* Pratinjau Model Tengah (Ganti Outfit Responsif) */}
+            <div className="relative w-[220px] sm:w-[270px] md:w-[300px] h-[46vh] sm:h-[52vh] max-h-[430px] min-h-[280px] flex items-end justify-center">
               <AnimatePresence mode="wait" custom={direction}>
                 <motion.div
                   key={`${activeOutfit.id}-${activeColor.hex}`}
                   custom={direction}
-                  drag="x"
+                  drag={count > 1 ? 'x' : false}
                   dragConstraints={{ left: 0, right: 0 }}
                   dragElastic={0.25}
                   onDragEnd={handleDragEnd}
-                  initial={{ opacity: 0, x: direction * 45, scale: 0.96 }}
+                  initial={{ opacity: 0, x: direction * 40, scale: 0.96 }}
                   animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: direction * -45, scale: 0.96 }}
-                  transition={{ duration: 0.32, ease: 'easeOut' }}
+                  exit={{ opacity: 0, x: direction * -40, scale: 0.96 }}
+                  transition={{ duration: 0.28, ease: 'easeOut' }}
                   className="w-full h-full flex items-end justify-center cursor-grab active:cursor-grabbing"
                 >
                   <GarmentPreview
@@ -289,38 +304,40 @@ export default function RekomendasiPage() {
                     imageUrl={activeOutfit.modelImage}
                     variant="model"
                     isFemale={isFemale}
-                    className="h-full w-auto"
+                    className="h-full w-auto max-w-full drop-shadow-[0_14px_24px_rgba(32,16,30,0.25)]"
                   />
                 </motion.div>
               </AnimatePresence>
             </div>
 
             {/* Kartu Kaca Kanan */}
-            <motion.button
-              type="button"
-              key={`next-${nextOutfit.id}`}
-              onClick={handleNext}
-              initial={{ opacity: 0, x: 30 }}
-              animate={{ opacity: 1, x: 0 }}
-              whileHover={{ scale: 1.04 }}
-              className="hidden md:flex flex-col items-center justify-between w-40 h-52 p-3.5 ml-7 rounded-2xl bg-white/75 backdrop-blur-md border border-white/85 shadow-lg text-center cursor-pointer"
-            >
-              <GarmentPreview
-                type={nextOutfit.garmentType}
-                color={nextOutfit.colors[0].hex}
-                imageUrl={nextOutfit.garmentImage}
-                variant="card"
-                className="w-24 h-28"
-              />
-              <div>
-                <p className="text-xs font-medium text-neutral-900 line-clamp-1">
-                  {nextOutfit.name}
-                </p>
-                <p className="text-[11px] text-[#78446F] font-sans mt-0.5">
-                  {nextOutfit.styleTag} · {nextOutfit.matchScore}% Match
-                </p>
-              </div>
-            </motion.button>
+            {count > 1 && (
+              <motion.button
+                type="button"
+                key={`next-${nextOutfit.id}`}
+                onClick={handleNext}
+                initial={{ opacity: 0, x: 30 }}
+                animate={{ opacity: 1, x: 0 }}
+                whileHover={{ scale: 1.04 }}
+                className="hidden md:flex flex-col items-center justify-between w-40 h-52 p-3.5 ml-7 rounded-2xl bg-white/75 backdrop-blur-md border border-white/85 shadow-lg text-center cursor-pointer"
+              >
+                <GarmentPreview
+                  type={nextOutfit.garmentType}
+                  color={nextOutfit.colors[0].hex}
+                  imageUrl={nextOutfit.garmentImage}
+                  variant="card"
+                  className="w-24 h-28 drop-shadow-sm"
+                />
+                <div>
+                  <p className="text-xs font-medium text-neutral-900 line-clamp-1">
+                    {nextOutfit.name}
+                  </p>
+                  <p className="text-[11px] text-[#78446F] font-sans mt-0.5">
+                    {nextOutfit.styleTag} · {nextOutfit.matchScore}% Cocok
+                  </p>
+                </div>
+              </motion.button>
+            )}
 
             {/* Kartu Kaca Kanan Belakang */}
             {count > 2 && (
@@ -334,7 +351,7 @@ export default function RekomendasiPage() {
                   color={nextSecondOutfit.colors[0].hex}
                   imageUrl={nextSecondOutfit.garmentImage}
                   variant="card"
-                  className="w-20 h-24"
+                  className="w-20 h-24 drop-shadow-sm"
                 />
                 <div>
                   <p className="text-[11px] font-medium text-neutral-800 line-clamp-1">
@@ -347,27 +364,30 @@ export default function RekomendasiPage() {
               </button>
             )}
 
-            {/* Next */}
-            <button
-              type="button"
-              onClick={handleNext}
-              aria-label="Next item"
-              className="absolute right-0 sm:right-4 md:right-6 z-30 w-10 h-10 rounded-full bg-white/90 hover:bg-[#78446F] text-[#78446F] hover:text-white border border-white shadow-md flex items-center justify-center transition-all active:scale-95 cursor-pointer"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
+            {/* Tombol Berikutnya */}
+            {count > 1 && (
+              <button
+                type="button"
+                onClick={handleNext}
+                aria-label="Item berikutnya"
+                className="absolute right-0 sm:right-4 md:right-6 z-30 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/90 hover:bg-[#78446F] text-[#78446F] hover:text-white border border-white shadow-md flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            )}
           </div>
 
-          <p className="mt-2 px-3 py-0.5 rounded-full bg-white/65 backdrop-blur-xs text-[11px] text-[#5B2E53] font-sans">
-            My Wardrobe Display · Swipe or click cards ({safeIndex + 1}/{count})
+          <p className="mt-2 px-3 py-0.5 rounded-full bg-white/70 backdrop-blur-xs text-[11px] text-[#5B2E53] font-sans">
+            Tampilan Lemari Saya · Geser atau klik kartu ({safeIndex + 1}/
+            {count})
           </p>
         </div>
 
-        {/* Bottom Glass Display Dock */}
+        {/* Dock Kaca Bawah */}
         <div className="relative z-20 shrink-0 w-full max-w-xl mx-auto">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/88 backdrop-blur-xl border border-white/90 px-4 py-2.5 shadow-lg">
-            <div className="flex items-center gap-3 min-w-[170px]">
-              <div className="w-10 h-10 rounded-xl bg-[#F4ECF4] border border-[#E4D6E5] flex items-center justify-center p-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/88 backdrop-blur-xl border border-white/90 px-3.5 sm:px-4 py-2.5 shadow-lg">
+            <div className="flex items-center gap-3 min-w-[160px]">
+              <div className="w-10 h-10 rounded-xl bg-[#F4ECF4] border border-[#E4D6E5] flex items-center justify-center p-1 shrink-0">
                 <GarmentPreview
                   type={activeOutfit.garmentType}
                   color={activeColor.hex}
@@ -382,7 +402,7 @@ export default function RekomendasiPage() {
                 </p>
                 <p className="text-xs text-[#78446F] font-sans">
                   {activeOutfit.styleTag} · {activeColor.name} ·{' '}
-                  {activeOutfit.matchScore}% Match
+                  {activeOutfit.matchScore}% Cocok
                 </p>
               </div>
             </div>
@@ -410,7 +430,7 @@ export default function RekomendasiPage() {
               className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#78446F] hover:bg-[#64365C] text-white text-xs sm:text-sm font-sans font-medium tracking-wide shadow-xs transition-colors cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Try On</span>
+              <span>Coba Virtual</span>
             </button>
           </div>
         </div>

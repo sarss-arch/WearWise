@@ -1,6 +1,12 @@
 'use client'
 
-import { useState, useRef, useEffect, type ReactNode, type FormEvent } from 'react'
+import {
+  useState,
+  useRef,
+  useEffect,
+  type ReactNode,
+  type FormEvent,
+} from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -14,7 +20,7 @@ import {
   Mail,
   ArrowRight,
   Check,
-  Sparkles,
+  Home,
   Shirt,
   Camera,
   ScanSearch,
@@ -23,17 +29,17 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { useToast } from '@/components/ui/Toast'
 
 const TOP_NAV_ITEMS = [
-  { label: 'Rekomendasi', path: '/rekomendasi' },
+  { label: 'Beranda', path: '/beranda' },
   { label: 'Lemari', path: '/lemari' },
-  { label: 'Try-On', path: '/tryon' },
-  { label: 'Cek Produk', path: '/rekomendasi/cek' },
+  { label: 'Coba Virtual', path: '/tryon' },
+  { label: 'Cek Produk', path: '/beranda/cek' },
 ]
 
 const MOBILE_NAV_ITEMS = [
-  { label: 'Rekom', path: '/rekomendasi', icon: Sparkles },
+  { label: 'Beranda', path: '/beranda', icon: Home },
   { label: 'Lemari', path: '/lemari', icon: Shirt },
-  { label: 'Try-On', path: '/tryon', icon: Camera },
-  { label: 'Cek', path: '/rekomendasi/cek', icon: ScanSearch },
+  { label: 'Coba', path: '/tryon', icon: Camera },
+  { label: 'Cek', path: '/beranda/cek', icon: ScanSearch },
   { label: 'Profil', path: '/profil', icon: User },
 ]
 
@@ -56,16 +62,25 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem('wearwise_user')
-      if (raw) {
-        const u = JSON.parse(raw) as { name?: string }
-        if (u.name) setDisplayName(u.name)
+      const userRaw = localStorage.getItem('wearwise_user')
+      if (userRaw) {
+        const u = JSON.parse(userRaw) as { name?: string }
+        if (u.name) {
+          setDisplayName(u.name)
+          return
+        }
+      }
+      const onboardRaw = localStorage.getItem('wearwise_onboarding')
+      if (onboardRaw) {
+        const parsed = JSON.parse(onboardRaw) as { nickname?: string }
+        if (parsed.nickname) setDisplayName(parsed.nickname)
       }
     } catch {
-      // pakai default
+      // pakai nama default
     }
   }, [])
 
+  // Tutup dropdown saat klik di luar area menu atau tekan Escape
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
@@ -75,6 +90,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setProfileOpen(false)
     }
+
     document.addEventListener('mousedown', handleClickOutside)
     document.addEventListener('keydown', handleKeyDown)
     return () => {
@@ -84,7 +100,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
   }, [])
 
   const isRouteActive = (path: string) => {
-    if (path === '/rekomendasi') return pathname === '/rekomendasi'
+    if (path === '/beranda') return pathname === '/beranda'
     return pathname === path || pathname.startsWith(`${path}/`)
   }
 
@@ -93,6 +109,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
     if (isSupabaseConfigured && supabase) {
       await supabase.auth.signOut()
     }
+    localStorage.removeItem('wearwise_token')
     showToast('Kamu telah keluar dari WearWise.', 'info')
     router.push('/masuk')
   }
@@ -110,14 +127,14 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
       {/* TOP NAVBAR WEARWISE */}
       <header className="sticky top-0 z-30 w-full bg-[#F7F5F7]/95 backdrop-blur-sm border-b border-[#E5DDE6]">
         <div className="max-w-[1440px] mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between gap-4">
-          {/* Logo WearWise */}
-          <Link href="/rekomendasi" className="flex items-center">
+          {/* Logo PNG WearWise */}
+          <Link href="/beranda" className="flex items-center">
             {!logoError ? (
               <img
                 src="/images/logo-wearwise.png"
                 alt="WearWise"
                 onError={() => setLogoError(true)}
-                className="h-7 sm:h-8 w-auto object-contain"
+                className="h-14 sm:h-16 w-auto object-contain scale-125 sm:scale-[1.35] origin-left"
               />
             ) : (
               <span className="text-3xl sm:text-[34px] font-normal tracking-tight text-black">
@@ -126,16 +143,16 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
             )}
           </Link>
 
-          {/* Menu Navigasi Tengah */}
+          {/* Menu Navigasi */}
           <nav className="hidden md:flex items-center gap-7 lg:gap-9">
             {TOP_NAV_ITEMS.map((item) => {
-              const active = isRouteActive(item.path)
+              const isActive = isRouteActive(item.path)
               return (
                 <Link
                   key={item.path}
                   href={item.path}
-                  className={`text-lg transition-colors ${
-                    active
+                  className={`text-lg font-medium whitespace-nowrap transition-colors ${
+                    isActive
                       ? 'bg-[#78446F] text-white px-5 py-1 rounded-full shadow-xs'
                       : 'text-black hover:text-[#78446F]'
                   }`}
@@ -146,32 +163,34 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
             })}
           </nav>
 
-          {/* Kanan: Notifikasi (kiri Profil) + Dropdown Profil */}
+          {/* Icon Notifikasi & Dropdown Profil */}
           <div className="flex items-center gap-4 text-[#78446F]">
             <Link
-              href="/riwayat?tab=notifications"
+              href="/notifikasi"
               aria-label="Notifikasi"
               className={`relative p-1.5 rounded-full transition-colors ${
-                pathname === '/riwayat'
+                pathname === '/notifikasi'
                   ? 'bg-[#78446F] text-white'
                   : 'hover:bg-[#EFE6EE]'
               }`}
             >
               <Bell className="w-6 h-6 stroke-[1.5]" />
-              {pathname !== '/riwayat' && (
+              {pathname !== '/notifikasi' && (
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#78446F]" />
               )}
             </Link>
 
+            {/* Dropdown Profil */}
             <div ref={menuRef} className="relative">
               <button
                 type="button"
-                onClick={() => setProfileOpen((o) => !o)}
+                onClick={() => setProfileOpen((open) => !open)}
                 aria-label="Menu akun"
                 aria-expanded={profileOpen}
                 className={`p-1.5 rounded-full transition-colors cursor-pointer ${
                   pathname.startsWith('/profil') ||
                   pathname === '/pengaturan' ||
+                  pathname === '/riwayat' ||
                   profileOpen
                     ? 'bg-[#78446F] text-white'
                     : 'hover:bg-[#EFE6EE]'
@@ -189,6 +208,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
                     transition={{ duration: 0.16, ease: 'easeOut' }}
                     className="absolute right-0 mt-2.5 w-52 rounded-2xl bg-white border border-[#E5DBE6] shadow-xl py-2 z-50 overflow-hidden"
                   >
+                    {/* Info singkat user */}
                     <div className="px-4 py-2 border-b border-[#F0E9F0]">
                       <p className="text-sm font-medium text-black truncate">
                         {displayName}
@@ -198,48 +218,65 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
                       </p>
                     </div>
 
+                    {/* Menu Profil */}
                     <button
                       type="button"
                       onClick={() => {
                         setProfileOpen(false)
                         router.push('/profil')
                       }}
-                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-neutral-800 hover:bg-[#F7F2F7] hover:text-[#78446F] transition-colors cursor-pointer"
+                      className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left transition-colors cursor-pointer ${
+                        pathname.startsWith('/profil')
+                          ? 'bg-[#F3EBF2] text-[#78446F] font-medium'
+                          : 'text-neutral-800 hover:bg-[#F7F2F7] hover:text-[#78446F]'
+                      }`}
                     >
                       <User className="w-4 h-4 text-[#78446F]" />
                       <span>Profil</span>
                     </button>
 
+                    {/* Menu Riwayat Coba Virtual */}
                     <button
                       type="button"
                       onClick={() => {
                         setProfileOpen(false)
                         router.push('/riwayat')
                       }}
-                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-neutral-800 hover:bg-[#F7F2F7] hover:text-[#78446F] transition-colors cursor-pointer"
+                      className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left transition-colors cursor-pointer ${
+                        pathname === '/riwayat'
+                          ? 'bg-[#F3EBF2] text-[#78446F] font-medium'
+                          : 'text-neutral-800 hover:bg-[#F7F2F7] hover:text-[#78446F]'
+                      }`}
                     >
                       <History className="w-4 h-4 text-[#78446F]" />
-                      <span>Riwayat Try-On</span>
+                      <span>Riwayat Coba Virtual</span>
                     </button>
 
+                    {/* Menu Pengaturan & Privasi */}
                     <button
                       type="button"
                       onClick={() => {
                         setProfileOpen(false)
                         router.push('/pengaturan')
                       }}
-                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-neutral-800 hover:bg-[#F7F2F7] hover:text-[#78446F] transition-colors cursor-pointer"
+                      className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left transition-colors cursor-pointer ${
+                        pathname === '/pengaturan'
+                          ? 'bg-[#F3EBF2] text-[#78446F] font-medium'
+                          : 'text-neutral-800 hover:bg-[#F7F2F7] hover:text-[#78446F]'
+                      }`}
                     >
                       <Settings className="w-4 h-4 text-[#78446F]" />
                       <span>Pengaturan &amp; Privasi</span>
                     </button>
 
+                    {/* Divider */}
                     <div className="my-1 border-t border-[#F0E9F0]" />
 
+                    {/* Menu Keluar */}
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-[#9E3E52] hover:bg-[#FDF2F4] transition-colors cursor-pointer"
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left text-[#9E3E52] hover:bg-[#FDF2F4] transition-colors cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
                       <span>Keluar</span>
@@ -252,12 +289,12 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
         </div>
       </header>
 
-      {/* KONTEN HALAMAN */}
-      <main className="flex-1 pb-20 md:pb-0">
+      {/* KONTEN UTAMA */}
+      <main className="flex-1">
         {fullBleed ? (
           children
         ) : (
-          <div className="max-w-[1320px] mx-auto px-4 sm:px-8 pt-6 pb-14">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 pt-6 pb-14">
             {children}
           </div>
         )}
@@ -268,13 +305,13 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
         <div className="max-w-[1440px] mx-auto px-5 sm:px-8 py-12">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 pb-10 border-b border-[#E2D6E3]">
             <div className="lg:col-span-4">
-              <Link href="/rekomendasi" className="inline-flex items-center">
+              <Link href="/beranda" className="inline-flex items-center">
                 {!logoError ? (
                   <img
                     src="/images/logo-wearwise.png"
                     alt="WearWise"
                     onError={() => setLogoError(true)}
-                    className="h-7 w-auto object-contain"
+                    className="h-12 sm:h-14 w-auto object-contain scale-125 origin-left"
                   />
                 ) : (
                   <span className="text-3xl font-normal tracking-tight text-black">
@@ -282,7 +319,7 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
                   </span>
                 )}
               </Link>
-              <p className="mt-3 text-sm text-neutral-600 leading-relaxed max-w-xs">
+              <p className="mt-4 text-sm text-neutral-600 leading-relaxed max-w-xs">
                 Atur lemari digitalmu, nilai kecocokan pakaian dengan AI, dan
                 coba langsung di ruang pas virtual WearWise.
               </p>
@@ -294,8 +331,8 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
               </h4>
               <ul className="space-y-2 text-sm text-neutral-600">
                 <li>
-                  <Link href="/rekomendasi" className="hover:text-[#78446F]">
-                    Rekomendasi
+                  <Link href="/beranda" className="hover:text-[#78446F]">
+                    Beranda
                   </Link>
                 </li>
                 <li>
@@ -305,12 +342,12 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
                 </li>
                 <li>
                   <Link href="/tryon" className="hover:text-[#78446F]">
-                    Virtual Try-On
+                    Coba Virtual
                   </Link>
                 </li>
                 <li>
-                  <Link href="/rekomendasi/cek" className="hover:text-[#78446F]">
-                    Cek Kecocokan
+                  <Link href="/beranda/cek" className="hover:text-[#78446F]">
+                    Cek Produk
                   </Link>
                 </li>
               </ul>
@@ -370,20 +407,17 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
             <p>© 2026 WearWise. Seluruh hak cipta dilindungi.</p>
             <div className="flex items-center gap-5">
               <Link href="/pengaturan" className="hover:text-[#78446F]">
-                Kebijakan Privasi
+                Privasi &amp; Data (UU PDP)
               </Link>
-              <Link href="/persetujuan" className="hover:text-[#78446F]">
-                Persetujuan Data (UU PDP)
-              </Link>
-              <Link href="/profil" className="hover:text-[#78446F]">
-                Profil
+              <Link href="/riwayat" className="hover:text-[#78446F]">
+                Riwayat Coba Virtual
               </Link>
             </div>
           </div>
         </div>
       </footer>
 
-      {/* NAVIGASI BAWAH KHUSUS HP (375px) */}
+      {/* NAVIGASI BAWAH KHUSUS HP (375px sesuai PRD) */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E6DCE7] px-2 py-1.5 grid grid-cols-5">
         {MOBILE_NAV_ITEMS.map((item) => {
           const Icon = item.icon

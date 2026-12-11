@@ -103,7 +103,7 @@ export default function PengaturanPage() {
 
   return (
     <AppShell>
-      <div className="max-w-3xl space-y-6">
+      <div className="w-full space-y-6">
         <div>
           <h1 className="text-3xl sm:text-4xl font-normal text-black">
             Pengaturan &amp; Privasi
@@ -234,7 +234,7 @@ export default function PengaturanPage() {
               value={confirmDeleteText}
               onChange={(e) => setConfirmDeleteText(e.target.value)}
               placeholder="Ketik HAPUS"
-              className="w-full sm:max-w-xs rounded-xl bg-white border border-[#DCAAB4] px-3.5 py-2 text-sm font-sans text-neutral-900 focus:outline-none focus:border-[#9E3E52]"
+              className="w-full rounded-xl bg-white border border-[#DCAAB4] px-3.5 py-2.5 text-sm font-sans text-neutral-900 focus:outline-none focus:border-[#9E3E52]"
             />
           </div>
 
