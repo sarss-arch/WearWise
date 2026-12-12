@@ -134,8 +134,8 @@ function DetailPakaianContent() {
               )}
 
               <div className="mt-5 flex flex-wrap gap-2 justify-center">
-                {item.colors.map((c) => (
-                  <ColorChip key={c.name} hex={c.hex} name={c.name} />
+                {item.colors.map((c, i) => (
+                  <ColorChip key={`${c.hex}-${i}`} hex={c.hex} name={c.name} />
                 ))}
               </div>
             </Card>

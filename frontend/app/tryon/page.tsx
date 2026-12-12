@@ -1285,7 +1285,7 @@ export default function TryOnPage() {
                     : activeModelImage === preset.modelImage
                   return (
                     <button
-                      key={preset.title}
+                      key={`${preset.topId ?? preset.title}-${preset.bottomId ?? ""}-${idx}`}
                       type="button"
                       onClick={() => handleApplyPreset(preset, idx)}
                       className={`w-24 h-32 shrink-0 rounded-xl bg-[#F3EDF4] p-1.5 flex flex-col items-center justify-between transition-all cursor-pointer border-2 ${
