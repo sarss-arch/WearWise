@@ -18,11 +18,12 @@ from PIL import Image
 
 from . import labels, stub
 
-MODEL_VERSION = "efficientnet_b0_v2-onnx"
+MODEL_VERSION = "efficientnet-b0-v2"
 
-DEFAULT_WEIGHTS_PATH = (
+WEIGHTS_PATH = (
     Path(__file__).resolve().parents[1] / "weights" / "wardrobe_efficientnet_b0_v2.onnx"
 )
+DEFAULT_WEIGHTS_PATH = WEIGHTS_PATH
 
 # Normalisasi ImageNet sesuai `val_tf` pada notebooks/1.digitalwardrobecnn.ipynb
 _INPUT_SIZE = (224, 224)
@@ -51,7 +52,7 @@ def _resolve_weights_path(model_path: str | Path | None = None) -> Path:
     env_path = os.environ.get("PASIN_WARDROBE_ONNX")
     if env_path:
         return Path(env_path)
-    return DEFAULT_WEIGHTS_PATH
+    return WEIGHTS_PATH
 
 
 @lru_cache(maxsize=2)
@@ -84,6 +85,14 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
 def scan_garment(image: Image.Image, *, model_path: str | Path | None = None) -> dict:
     """Foto pakaian -> kategori, atribut, warna, gambar tanpa latar, anchors."""
     path = _resolve_weights_path(model_path)
+    if not path.exists():
+        if os.environ.get("PASIN_REQUIRE_ONNX") == "1":
+            raise FileNotFoundError(
+                f"Model ONNX wardrobe tidak ditemukan di {path} (PASIN_REQUIRE_ONNX=1). "
+                "Letakkan wardrobe_efficientnet_b0_v2.onnx di ml/weights/ atau atur PASIN_WARDROBE_ONNX."
+            )
+        return stub.scan_garment(image)
+
     session = _load_session(str(path.resolve()))
 
     input_name = session.get_inputs()[0].name

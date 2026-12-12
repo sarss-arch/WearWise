@@ -106,7 +106,33 @@ def test_scan_garment_contract_and_onnx_inference():
     assert all(0.0 <= float(v) <= 1.0 for v in real_out["confidence"].values())
     assert isinstance(real_out["image_no_bg"], Image.Image)
     assert real_out["image_no_bg"].mode == "RGBA"
-    assert real_out["model_version"] == MODEL_VERSIONS["wardrobe"]
+    assert real_out["model_version"] == MODEL_VERSIONS["wardrobe"] == "efficientnet-b0-v2"
+
+
+def test_scan_garment_missing_onnx_fallback_and_strict_mode(tmp_path, monkeypatch):
+    img = _solid((60, 90, 180), size=(256, 256))
+    missing = tmp_path / "does_not_exist.onnx"
+
+    # 1. Tanpa PASIN_REQUIRE_ONNX=1 -> fallback otomatis ke stub.scan_garment
+    monkeypatch.delenv("PASIN_REQUIRE_ONNX", raising=False)
+    monkeypatch.setenv("PASIN_WARDROBE_ONNX", str(missing))
+
+    fallback_out = scan_garment(img)
+    stub_out = stub.scan_garment(img)
+
+    assert set(fallback_out.keys()) == set(stub_out.keys())
+    assert fallback_out["model_version"] == stub.MODEL_VERSIONS["wardrobe"]
+    assert fallback_out["category"] == stub_out["category"]
+    assert fallback_out["category_top3"] == stub_out["category_top3"]
+    assert fallback_out["style"] == stub_out["style"]
+    assert fallback_out["pattern"] == stub_out["pattern"]
+    assert fallback_out["silhouette"] == stub_out["silhouette"]
+    assert fallback_out["neckline"] == stub_out["neckline"]
+
+    # 2. Dengan PASIN_REQUIRE_ONNX=1 -> tetap melempar FileNotFoundError
+    monkeypatch.setenv("PASIN_REQUIRE_ONNX", "1")
+    with pytest.raises(FileNotFoundError):
+        scan_garment(img)
 
 
 def test_analyze_body_contract_and_ffit_shapes():
