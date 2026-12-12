@@ -206,8 +206,15 @@ def _placement(cloth: Image.Image, slot: str, pts: dict) -> tuple[int, int, int,
     ratio = cloth.height / max(1, cloth.width)
     if slot == "lower":
         top = hip_y - 0.5 * sh_w  # pinggang di atas sendi pinggul
-        h = (ank_y - top) * (0.62 if ratio < 1.1 else 1.04)  # celana pendek/rok vs celana panjang
-        w = h / ratio
+        hip_w = abs(pts["hl"][0] - pts["hr"][0])
+        if ratio < 1.1:
+            # Celana pendek/rok: lebar mengikuti pinggul (foto flat-lay sedikit lebih lebar dari badan)
+            w = max(hip_w * 2.45, sh_w * 1.0)
+            h = w * ratio
+        else:
+            # Celana panjang: panjang dari pinggang sampai mata kaki
+            h = (ank_y - top) * 1.04
+            w = max(h / ratio, hip_w * 2.45)  # cukup lebar menutup pinggul
         cx = hip_x
     else:
         w = sh_w * 1.6  # lebar baju + lengan pendek
