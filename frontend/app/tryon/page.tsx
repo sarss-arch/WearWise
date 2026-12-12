@@ -521,6 +521,42 @@ export default function TryOnPage() {
     }
   }, [activeTopId, activeBottomId, activeTopIsDress, showToast])
 
+  // Mode API: begitu atasan (+ bawahan) dipilih, otomatis pakaikan ke foto badan di GPU.
+  // Hasil disimpan per kombinasi, jadi kombinasi yang sama tidak dirender dua kali.
+  const autoJobsRef = useRef<Set<string>>(new Set())
+  const [autoRenderKey, setAutoRenderKey] = useState<string | null>(null)
+  const currentComboKey = activeTopId ? `${activeTopId}+${activeBottomId ?? ''}` : ''
+  useEffect(() => {
+    if (!isApiConfigured || stageMode !== 'photo' || !currentComboKey) return
+    if (prerenderByKey[currentComboKey] || autoJobsRef.current.has(currentComboKey)) return
+    const target = apiOutfitId
+      ? { outfitId: apiOutfitId }
+      : !activeBottomId && !activeTopIsDress && activeTopId
+        ? { clothesId: String(activeTopId) }
+        : null
+    if (!target) return // tunggu skor/outfit selesai dibuat
+    const key = currentComboKey
+    const timer = setTimeout(() => {
+      autoJobsRef.current.add(key) // tidak diulang otomatis meski gagal (tombol manual tetap ada)
+      setAutoRenderKey(key)
+      void (async () => {
+        try {
+          const job = await api.createTryon(target)
+          const final = await waitForTryon(job.job_id)
+          if (final.status === 'done' && final.result_url) {
+            const url = final.result_url
+            setPrerenderByKey((prev) => ({ ...prev, [key]: url }))
+          }
+        } catch {
+          // diam saja; pengguna masih bisa klik tombol "Pakaikan ke badan"
+        } finally {
+          setAutoRenderKey((k) => (k === key ? null : k))
+        }
+      })()
+    }, 1200) // jeda kecil agar klik cepat berganti-ganti tidak membuat banyak job
+    return () => clearTimeout(timer)
+  }, [currentComboKey, apiOutfitId, prerenderByKey, stageMode, activeTopId, activeBottomId, activeTopIsDress])
+
   const filteredItems = items.filter((item) => {
     if (item.category !== activeTab) return false
     if (styleFilter !== 'Semua' && item.style !== styleFilter) return false
@@ -1049,8 +1085,15 @@ export default function TryOnPage() {
                 />
 
                 {/* Mode API: kombinasi baru belum dipakaikan -> ajak Render HD */}
+                {isApiConfigured && autoRenderKey && autoRenderKey === currentComboKey && (
+                  <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#1D171C]/85 backdrop-blur-sm text-white text-xs font-sans shadow-md whitespace-nowrap">
+                    <span className="w-3 h-3 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                    Memakaikan ke badan dengan AI... (±30–60 dtk)
+                  </div>
+                )}
                 {isApiConfigured &&
                   (activeTop || activeBottom) &&
+                  autoRenderKey !== currentComboKey &&
                   !(activeTop && prerenderByKey[`${activeTop.id}+${activeBottom?.id ?? ''}`]) && (
                     <button
                       type="button"
