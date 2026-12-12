@@ -887,7 +887,8 @@ export default function TryOnPage() {
               <LiveTryOn
                 activeGarmentName={currentOutfitName}
                 activeGarmentColor={activeTop?.color ?? activeBottom?.color ?? '#432C25'}
-                activeGarmentImage={activeTop?.image ?? activeBottom?.image}
+                activeGarmentImage={activeTop?.image}
+                bottomGarmentImage={activeBottom?.image}
                 onRenderHD={(frame) => handleStartRenderHD(frame)}
                 onFallbackToPhoto={() => setStageMode('photo')}
               />
