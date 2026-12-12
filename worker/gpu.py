@@ -23,6 +23,9 @@ log = logging.getLogger("wearwise.gpu")
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # Sembunyikan log tiap request HTTP (polling Supabase & unduhan model) agar log job mudah dibaca
+    for noisy in ("httpx", "httpcore", "huggingface_hub", "gradio_client"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     log.info("memanaskan model GPU (sekali di awal, 1-3 menit)...")
     sd_lora_tryon.warmup()
     app_worker.run_tryon = sd_lora_tryon.run_tryon  # ganti stub -> GPU

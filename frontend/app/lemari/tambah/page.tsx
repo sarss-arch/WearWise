@@ -76,7 +76,17 @@ export default function TambahPakaianPage() {
     ...COLOR_OPTIONS.filter((c) => !detectedColors.some((d) => d.hex === c.hex)),
   ]
 
+  // Hasil scan langsung tersimpan di server; buang yang lama bila foto diganti/dihapus
+  // sebelum disimpan, agar tidak muncul item ganda di Lemari.
+  const discardUnsavedScan = () => {
+    if (isApiConfigured && scannedItem) {
+      void api.deleteClothing(scannedItem.id).catch(() => undefined)
+      setScannedItem(null)
+    }
+  }
+
   const handleScanImage = async (file: File, url: string) => {
+    discardUnsavedScan()
     setPreviewUrl(url)
     setScanning(true)
 
@@ -263,6 +273,7 @@ export default function TambahPakaianPage() {
             previewUrl={previewUrl}
             onSelect={handleScanImage}
             onClear={() => {
+              discardUnsavedScan()
               setPreviewUrl(null)
               setScanned(false)
             }}
