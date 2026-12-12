@@ -32,7 +32,7 @@ BASE_MODEL = os.environ.get("SD_INPAINT_MODEL", "stable-diffusion-v1-5/stable-di
 LORA_DIR = Path(os.environ.get("LORA_DIR", "/content/lora"))
 POSE_TASK = os.environ.get("PASIN_POSE_TASK", "/content/lora/pose_landmarker_heavy.task")
 STEPS = int(os.environ.get("TRYON_STEPS", "25"))
-STRENGTH = float(os.environ.get("TRYON_STRENGTH", "0.75"))  # 0.6 = mirip foto pakaian, 0.9 = lebih bebas
+STRENGTH = float(os.environ.get("TRYON_STRENGTH", "0.45"))  # 0.35 = paling mirip foto pakaian, 0.7 = lebih bebas
 GUIDANCE = float(os.environ.get("TRYON_GUIDANCE", "7.0"))
 WORK_W = int(os.environ.get("TRYON_W", "512"))
 WORK_H = int(os.environ.get("TRYON_H", "768"))
@@ -42,7 +42,7 @@ MODEL_NAME = "sd_lora"
 ADAPTERS = {"upper": "modul3_vton_tryon_lora", "lower": "modul3_lower_vton_lora"}
 
 CATEGORY_EN = {
-    "kaos": "t-shirt", "kemeja": "button-up shirt", "hoodie_sweater": "sweater",
+    "kaos": "t-shirt", "kemeja": "shirt", "hoodie_sweater": "sweater",
     "jaket_outer": "jacket", "celana_panjang": "long trousers", "celana_pendek": "shorts",
     "rok": "skirt", "terusan": "dress",
 }
@@ -138,8 +138,8 @@ def _landmarks(img: Image.Image) -> dict[str, tuple[float, float]] | None:
     return _detect(img)[0]
 
 
-def _region(img: Image.Image, slot: str) -> tuple[Image.Image, tuple[int, int, int, int]]:
-    """Mask putih = area yang diganti. Kembalikan (mask, kotak area)."""
+def _region(img: Image.Image, slot: str):
+    """Mask area pakaian lama + titik tubuh. Kembalikan (mask, kotak area, titik, siluet)."""
     W, H = img.size
     pts, sil = _detect(img)
     if pts is None:  # proporsi standar foto seluruh badan
@@ -168,7 +168,7 @@ def _region(img: Image.Image, slot: str) -> tuple[Image.Image, tuple[int, int, i
         grow = max(3, int(0.12 * sh_w)) | 1  # ukuran filter harus ganjil
         body = sil.filter(ImageFilter.MaxFilter(grow))
         mask = Image.fromarray(np.minimum(np.asarray(mask), np.asarray(body)))
-    return mask, box
+    return mask, box, pts, sil
 
 
 # ------------------------------------------------------------------ inference
@@ -179,22 +179,62 @@ def _prompt(g: dict) -> str:
     return f"a person wearing a {color} {pattern} {item}, fashion photo, realistic fabric, natural light".replace("  ", " ")
 
 
-def _paste_garment(base: Image.Image, garment_path: str, box: tuple[int, int, int, int]) -> Image.Image:
-    cloth = Image.open(garment_path).convert("RGBA")
+def _load_garment(path: str) -> Image.Image:
+    """Foto pakaian tanpa latar; lubang di dalam pakaian (mis. garis putih) ditutup."""
+    cloth = Image.open(path).convert("RGBA")
+    alpha = np.asarray(cloth.getchannel("A")) > 127
+    try:
+        from scipy.ndimage import binary_closing, binary_fill_holes
+
+        alpha = binary_fill_holes(binary_closing(alpha, iterations=3))
+    except ImportError:
+        pass
+    cloth.putalpha(Image.fromarray(alpha.astype(np.uint8) * 255))
     bbox = cloth.getchannel("A").getbbox() or (0, 0, cloth.width, cloth.height)
-    cloth = cloth.crop(bbox)
-    bw, bh = box[2] - box[0], box[3] - box[1]
-    cloth = cloth.resize((max(1, bw), max(1, bh)))
+    return cloth.crop(bbox)
+
+
+def _placement(cloth: Image.Image, slot: str, pts: dict) -> tuple[int, int, int, int]:
+    """Posisi & ukuran pakaian mengikuti tubuh, rasio asli foto pakaian dipertahankan."""
+    sh_w = abs(pts["sl"][0] - pts["sr"][0])
+    sh_y = (pts["sl"][1] + pts["sr"][1]) / 2
+    hip_x = (pts["hl"][0] + pts["hr"][0]) / 2
+    hip_y = (pts["hl"][1] + pts["hr"][1]) / 2
+    ank_y = (pts["al"][1] + pts["ar"][1]) / 2
+    ratio = cloth.height / max(1, cloth.width)
+    if slot == "lower":
+        top = hip_y - 0.5 * sh_w  # pinggang di atas sendi pinggul
+        h = (ank_y - top) * (0.62 if ratio < 1.1 else 1.04)  # celana pendek/rok vs celana panjang
+        w = h / ratio
+        cx = hip_x
+    else:
+        w = sh_w * 1.6  # lebar baju + lengan pendek
+        h = w * ratio
+        top = sh_y - 0.22 * sh_w  # garis leher di atas bahu
+        cx = (pts["sl"][0] + pts["sr"][0]) / 2
+    return int(cx - w / 2), int(top), int(cx + w / 2), int(top + h)
+
+
+def _paste_garment(base: Image.Image, cloth: Image.Image, place: tuple[int, int, int, int]):
+    """Tempel pakaian; kembalikan (gambar, alpha pakaian ukuran penuh)."""
+    x0, y0, x1, y1 = place
+    cloth = cloth.resize((max(1, x1 - x0), max(1, y1 - y0)), Image.LANCZOS)
+    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    layer.paste(cloth, (x0, y0), cloth)
     out = base.convert("RGBA")
-    out.alpha_composite(cloth, (box[0], box[1]))
-    return out.convert("RGB")
+    out.alpha_composite(layer)
+    return out.convert("RGB"), layer.getchannel("A")
 
 
 def _one_pass(pipe, person: Image.Image, g: dict, slot: str, seed: int) -> Image.Image:
     import torch
 
-    mask, box = _region(person, slot)
-    init = _paste_garment(person, g["path"], box)
+    _old_mask, _box, pts, _sil = _region(person, slot)
+    cloth = _load_garment(g["path"])
+    init, cloth_alpha = _paste_garment(person, cloth, _placement(cloth, slot, pts))
+    # Area yang dirapikan AI = pakaian baru (diperlebar sedikit agar tepinya menyatu)
+    grow = max(5, person.width // 60) | 1
+    mask = cloth_alpha.point(lambda v: 255 if v > 127 else 0).filter(ImageFilter.MaxFilter(grow))
     adapter = "lower" if slot == "lower" else "upper"
     if adapter in getattr(pipe, "_wearwise_adapters", []):
         pipe.unet.set_adapter(adapter)

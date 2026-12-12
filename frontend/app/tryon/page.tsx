@@ -930,7 +930,7 @@ export default function TryOnPage() {
                 {/* Slider Sebelum (Model Dasar) vs Sesudah (Hasil Mix & Match HD) */}
                 <div className="relative flex-1 min-h-[320px] rounded-xl overflow-hidden bg-gradient-to-b from-[#F5F0F5] to-[#E6DCE7] border border-[#E5DBE6]">
                   <img
-                    src={BASE_MODEL_IMAGE}
+                    src={(isApiConfigured && personPhoto) || BASE_MODEL_IMAGE}
                     alt="Sebelum"
                     className="absolute inset-0 w-full h-full object-contain py-3"
                   />

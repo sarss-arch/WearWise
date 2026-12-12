@@ -291,3 +291,14 @@ def test_clothing_name_and_rename_not_marked_corrected(client):
     r = client.patch(f"{API}/wardrobe/{item['id']}", json={"name": "Kemeja Biru"}, headers=auth())
     assert r.status_code == 200 and r.json()["name"] == "Kemeja Biru"
     assert r.json()["corrected"] is False
+
+
+def test_blank_image_rejected(client):
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGBA", (300, 150), (0, 0, 0, 0)).save(buf, "PNG")
+    r = client.post(f"{API}/wardrobe/scan", headers=auth(),
+                    files={"image": ("atasan.png", buf.getvalue(), "image/png")})
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "blank_image"
