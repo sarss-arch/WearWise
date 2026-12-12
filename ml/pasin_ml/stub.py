@@ -11,7 +11,7 @@ import colorsys
 import hashlib
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from . import labels
 
@@ -64,10 +64,34 @@ def _color_name(rgb: tuple[int, int, int]) -> str:
     return _COLOR_NAMES[min(pool, key=dist)]
 
 
-def _foreground_mask(image: Image.Image) -> Image.Image:
-    """Mask kasar: piksel yang tidak mendekati putih/latar terang."""
-    gray = ImageOps.grayscale(image)
-    return gray.point(lambda v: 255 if v < 235 else 0)
+def _foreground_mask(image: Image.Image, tol: int = 10) -> Image.Image:
+    """Mask pakaian (255) vs latar (0).
+
+    Latar = piksel yang warnanya mirip tepi foto DAN tersambung ke tepi foto
+    (flood fill). Jadi bagian pakaian berwarna putih/krem di tengah foto tidak
+    ikut terhapus seperti cara lama (ambang terang saja).
+    """
+    image = image.convert("RGB")
+    W, H = image.size
+    scale = min(1.0, 512 / max(W, H))
+    small = image.resize((max(1, int(W * scale)), max(1, int(H * scale)))) if scale < 1 else image
+    w, h = small.size
+    # Warna latar = median piksel tepi
+    border = [small.getpixel((x, y)) for x in range(0, w, 2) for y in (0, h - 1)]
+    border += [small.getpixel((x, y)) for y in range(0, h, 2) for x in (0, w - 1)]
+    bg = tuple(sorted(c[i] for c in border)[len(border) // 2] for i in range(3))
+    r, g, b = ImageChops.difference(small, Image.new("RGB", small.size, bg)).split()
+    diff = ImageChops.lighter(ImageChops.lighter(r, g), b)
+    cand = diff.point(lambda v: 255 if v < tol else 0)  # mirip latar
+    framed = Image.new("L", (w + 2, h + 2), 255)
+    framed.paste(cand, (1, 1))
+    ImageDraw.floodfill(framed, (0, 0), 128)  # isi latar yang tersambung ke tepi
+    mask = framed.crop((1, 1, w + 1, h + 1)).point(lambda v: 0 if v == 128 else 255)
+    mask = mask.filter(ImageFilter.MedianFilter(3))
+    share = sum(1 for v in mask.getdata() if v) / (w * h)
+    if not 0.03 < share < 0.97:  # latar ramai/tidak jelas: kembali ke cara lama
+        mask = ImageOps.grayscale(small).point(lambda v: 255 if v < 235 else 0)
+    return mask.resize((W, H)) if scale < 1 else mask
 
 
 def _dominant_colors(image: Image.Image, k: int = 3) -> list[dict]:

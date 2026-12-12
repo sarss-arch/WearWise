@@ -37,6 +37,8 @@ GUIDANCE = float(os.environ.get("TRYON_GUIDANCE", "7.0"))
 WORK_W = int(os.environ.get("TRYON_W", "512"))
 WORK_H = int(os.environ.get("TRYON_H", "768"))
 MODEL_NAME = "sd_lora"
+# idm = atasan lewat IDM-VTON (Hugging Face Space), bawahan SD + LoRA; sd_lora = semua SD + LoRA
+ENGINE = os.environ.get("TRYON_ENGINE", "idm")
 
 # adapter -> nama folder di LORA_DIR (salinan folder checkpoints/ di Drive Bryan)
 ADAPTERS = {"upper": "modul3_vton_tryon_lora", "lower": "modul3_lower_vton_lora"}
@@ -253,13 +255,35 @@ def _one_pass(pipe, person: Image.Image, g: dict, slot: str, seed: int) -> Image
     return Image.composite(out, person, soft)
 
 
+def _try_idm(person: Image.Image, g: dict) -> Image.Image | None:
+    """Atasan lewat IDM-VTON; None jika gagal (lalu dipakai SD + LoRA)."""
+    try:
+        from worker import idm_space
+
+        pts = _region(person, "upper")[2]
+        sh_w = abs(pts["sl"][0] - pts["sr"][0])
+        neck_y = (pts["sl"][1] + pts["sr"][1]) / 2 - 0.35 * sh_w
+        pattern = PATTERN_EN.get(g.get("pattern") or "", "")
+        desc = f"{pattern} {CATEGORY_EN.get(g['category'], 'top')}".strip()
+        return idm_space.tryon_upper(person, g["path"], desc, neck_y=int(neck_y))
+    except Exception as e:  # kuota habis, antrean penuh, Space mati, dll.
+        log.warning("IDM-VTON gagal (%s); pakai SD + LoRA", str(e)[:200])
+        return None
+
+
 def run_tryon(person_path: str | Path, garments: list[dict], out_path: str | Path) -> dict:
     pipe = _pipe()
     person = Image.open(person_path).convert("RGB")
+    model = MODEL_NAME
     # Bawahan dulu, lalu atasan (atasan biasanya menutupi pinggang celana)
     order = sorted(garments, key=lambda g: 0 if g["category"] in BOTTOMS else 1)
     for i, g in enumerate(order):
         slot = "lower" if g["category"] in BOTTOMS else ("full" if g["category"] == "terusan" else "upper")
+        if slot == "upper" and ENGINE == "idm":
+            res = _try_idm(person, g)
+            if res is not None:
+                person, model = res, "idm_vton"
+                continue
         person = _one_pass(pipe, person, g, slot, seed=42 + i)
     person.save(out_path, "JPEG", quality=92)
-    return {"path": str(out_path), "model": MODEL_NAME}
+    return {"path": str(out_path), "model": model}
