@@ -33,6 +33,8 @@ _COLOR_NAMES = {
     # nada umum pakaian (denim, dongker, abu tua) agar biru gelap tidak terbaca hijau army
     "#3b5b7d": "biru denim", "#1f2a44": "biru dongker", "#6b7f99": "biru keabuan",
     "#4b5563": "abu tua", "#5c4033": "cokelat tua",
+    "#b0c4de": "biru muda", "#a7c7e7": "biru muda", "#cbd3e3": "biru muda",  # biru pastel
+    "#c8d8c0": "hijau mint", "#b5c4a8": "hijau sage",  # hijau pastel
 }
 _NEUTRALS = ["#000000", "#ffffff", "#808080", "#c0c0c0", "#4b5563"]
 
@@ -60,7 +62,7 @@ def _color_name(rgb: tuple[int, int, int]) -> str:
     hi, lo = max(rgb), min(rgb)
     saturation = (hi - lo) / hi if hi else 0.0
     # Warna hampir netral (abu/hitam/putih) jangan dipaksa jadi biru/hijau
-    pool = _NEUTRALS if saturation < 0.15 else _COLOR_NAMES
+    pool = _NEUTRALS if saturation < 0.065 else _COLOR_NAMES
     return _COLOR_NAMES[min(pool, key=dist)]
 
 

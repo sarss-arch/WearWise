@@ -76,17 +76,26 @@ export default function TambahPakaianPage() {
     ...COLOR_OPTIONS.filter((c) => !detectedColors.some((d) => d.hex === c.hex)),
   ]
 
-  // Hasil scan langsung tersimpan di server; buang yang lama bila foto diganti/dihapus
-  // sebelum disimpan, agar tidak muncul item ganda di Lemari.
+  // Hasil scan langsung tersimpan di server.
+  // - Tombol "Hapus": buang hasil scan itu (batal menambah pakaian).
+  // - "Ganti Foto"/unggah lagi: pakaian sebelumnya tetap disimpan dengan nama di form.
   const discardUnsavedScan = () => {
     if (isApiConfigured && scannedItem) {
       void api.deleteClothing(scannedItem.id).catch(() => undefined)
       setScannedItem(null)
     }
   }
+  const keepPreviousScan = () => {
+    if (isApiConfigured && scannedItem) {
+      const keepName = name.trim() || defaultClothingName(scannedItem)
+      void api.updateClothing(scannedItem.id, { name: keepName }).catch(() => undefined)
+      showToast(`"${keepName}" tersimpan di lemari.`, 'success')
+      setScannedItem(null)
+    }
+  }
 
   const handleScanImage = async (file: File, url: string) => {
-    discardUnsavedScan()
+    keepPreviousScan()
     setPreviewUrl(url)
     setScanning(true)
 
@@ -105,7 +114,7 @@ export default function TambahPakaianPage() {
         setDetectedColors(colors)
         if (colors[0]) setColorHex(colors[0].hex)
         if (res.image_no_bg_url) setPreviewUrl(res.image_no_bg_url)
-        if (!name) setName(defaultClothingName(res))
+        setName(defaultClothingName(res)) // nama otomatis untuk tiap foto baru
         setScanned(true)
         const conf = Math.round((res.confidence.category ?? 0) * 100)
         showToast(`AI mengenali pakaian (yakin ${conf}%). Periksa atau koreksi di bawah.`, 'success')

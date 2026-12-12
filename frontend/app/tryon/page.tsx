@@ -601,7 +601,12 @@ export default function TryOnPage() {
         )
       )
       if (final.status === 'done' && final.result_url) {
-        setHdResultImage(final.result_url)
+        const resultUrl = final.result_url
+        // Simpan agar mode Coba Foto langsung menampilkan hasil kombinasi ini
+        if (activeTop) {
+          setPrerenderByKey((prev) => ({ ...prev, [`${activeTop.id}+${activeBottom?.id ?? ''}`]: resultUrl }))
+        }
+        setHdResultImage(resultUrl)
         setStageMode('hd-result')
         showToast('Render HD selesai & tersimpan ke Riwayat!', 'success')
       } else {
@@ -1042,6 +1047,20 @@ export default function TryOnPage() {
                     zoomed ? 'scale-115' : 'scale-100'
                   }`}
                 />
+
+                {/* Mode API: kombinasi baru belum dipakaikan -> ajak Render HD */}
+                {isApiConfigured &&
+                  (activeTop || activeBottom) &&
+                  !(activeTop && prerenderByKey[`${activeTop.id}+${activeBottom?.id ?? ''}`]) && (
+                    <button
+                      type="button"
+                      onClick={() => handleStartRenderHD()}
+                      className="absolute top-4 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#1D171C]/85 hover:bg-[#1D171C] backdrop-blur-sm text-white text-xs font-sans shadow-md cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Pakaikan ke badan (Render HD ±30 dtk)
+                    </button>
+                  )}
 
                 {/* Badge Nama Padu Padan Aktif di Bawah */}
                 <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-white/85 backdrop-blur-sm border border-white text-xs font-sans text-[#5B2E53] shadow-xs whitespace-nowrap">
