@@ -235,15 +235,59 @@ def _paste_garment(base: Image.Image, cloth: Image.Image, place: tuple[int, int,
     return out.convert("RGB"), layer.getchannel("A")
 
 
+def _leftover_old(person: Image.Image, pts: dict, sil, cloth_alpha: Image.Image) -> Image.Image | None:
+    """Piksel pakaian bawah lama (warna mirip titik tengah pinggul) yang tidak tertutup celana baru."""
+    W, H = person.size
+    rgb = np.asarray(person.convert("RGB")).astype(np.int16)
+    hx = int((pts["hl"][0] + pts["hr"][0]) / 2)
+    hy = int((pts["hl"][1] + pts["hr"][1]) / 2)
+    sh_w = abs(pts["sl"][0] - pts["sr"][0])
+    r = max(3, int(0.05 * sh_w))
+    patch = rgb[max(0, hy - r):hy + r, max(0, hx - r):hx + r].reshape(-1, 3)
+    if not len(patch):
+        return None
+    old = np.median(patch, axis=0)
+    border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
+    if np.abs(np.median(border, axis=0) - old).sum() < 60:
+        return None  # warna pakaian lama mirip latar, tidak perlu dibersihkan
+    near = np.abs(rgb - old).sum(axis=2) < 75
+    covered = np.asarray(cloth_alpha) > 127
+    rows = np.where(covered.any(axis=1))[0]
+    if not len(rows):
+        return None
+    # Mulai sedikit di atas pinggang celana baru (atasan di foto tidak ikut diubah)
+    y0 = int(max(hy - 0.7 * sh_w, rows[0] - 0.08 * sh_w))
+    y1 = int(max(pts["kl"][1], pts["kr"][1]))
+    x0, x1 = int(hx - 1.1 * sh_w), int(hx + 1.1 * sh_w)
+    band = np.zeros((H, W), bool)
+    band[max(0, y0):min(H, y1), max(0, x0):min(W, x1)] = True
+    left = near & band & ~covered
+    if sil is not None:
+        left &= np.asarray(sil.filter(ImageFilter.MaxFilter(5))) > 127
+    if left.sum() < 0.002 * W * H:
+        return None
+    m = Image.fromarray((left * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(5))
+    return m.filter(ImageFilter.MaxFilter(3))
+
+
 def _one_pass(pipe, person: Image.Image, g: dict, slot: str, seed: int) -> Image.Image:
     import torch
 
-    _old_mask, _box, pts, _sil = _region(person, slot)
+    _old_mask, _box, pts, sil = _region(person, slot)
     cloth = _load_garment(g["path"])
     init, cloth_alpha = _paste_garment(person, cloth, _placement(cloth, slot, pts))
     # Area yang dirapikan AI = pakaian baru (diperlebar sedikit agar tepinya menyatu)
     grow = max(5, person.width // 60) | 1
     mask = cloth_alpha.point(lambda v: 255 if v > 127 else 0).filter(ImageFilter.MaxFilter(grow))
+    if slot == "lower":
+        left = _leftover_old(person, pts, sil, cloth_alpha)
+        if left is not None:
+            # Sisa pakaian lama di samping celana baru: isi warna celana baru, lalu ikut dirapikan AI
+            arr = np.asarray(cloth.convert("RGB"))[np.asarray(cloth.getchannel("A")) > 127]
+            fill = tuple(int(v) for v in np.median(arr, axis=0)) if len(arr) else (128, 128, 128)
+            init = init.copy()
+            init.paste(Image.new("RGB", person.size, fill), mask=left)
+            mask = Image.fromarray(np.maximum(np.asarray(mask), np.asarray(left.filter(ImageFilter.MaxFilter(grow)))))
     adapter = "lower" if slot == "lower" else "upper"
     if adapter in getattr(pipe, "_wearwise_adapters", []):
         pipe.unet.set_adapter(adapter)
