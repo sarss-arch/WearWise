@@ -8,6 +8,10 @@ from PIL import Image, ImageDraw
 
 os.environ["STORE"] = "memory"
 os.environ["INLINE_WORKER"] = "false"  # tes menjalankan worker secara manual
+# Tes memakai gambar sintetis: paksa jalur ringan (tanpa file model) agar hasil tetap sama
+# di laptop yang sudah punya ml/weights/ maupun di CI.
+for _var in ("PASIN_WARDROBE_ONNX", "PASIN_BODY_MODEL", "PASIN_POSE_TASK", "PASIN_FACE_TASK"):
+    os.environ[_var] = "/nonexistent/" + _var.lower()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi.testclient import TestClient  # noqa: E402

@@ -41,7 +41,7 @@ const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     group: 'Hari Ini',
     unread: true,
     actionLabel: 'Lihat Cek Produk',
-    actionPath: '/rekomendasi/cek',
+    actionPath: '/beranda/cek',
   },
   {
     id: 2,
@@ -53,7 +53,7 @@ const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     group: 'Hari Ini',
     unread: true,
     actionLabel: 'Buka Rekomendasi',
-    actionPath: '/rekomendasi',
+    actionPath: '/beranda',
   },
   {
     id: 3,

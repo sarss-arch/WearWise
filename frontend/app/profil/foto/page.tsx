@@ -17,7 +17,8 @@ import { ImageUploader } from '@/components/ui/ImageUploader'
 import { CameraCapture } from '@/components/ui/CameraCapture'
 import { LoadingState } from '@/components/ui/states'
 import { useToast } from '@/components/ui/Toast'
-import { ERROR_MESSAGES } from '@/lib/errors'
+import { ERROR_MESSAGES, getErrorMessage } from '@/lib/errors'
+import { api, isApiConfigured } from '@/lib/api'
 
 type CaptureTab = 'camera' | 'upload'
 
@@ -39,6 +40,8 @@ export default function ProfilFotoPage() {
 
   const [bodyTab, setBodyTab] = useState<CaptureTab>('camera')
   const [bodyPreview, setBodyPreview] = useState<string | null>(null)
+  const [bodyFile, setBodyFile] = useState<File | null>(null)
+  const [faceFile, setFaceFile] = useState<File | null>(null)
 
   const [faceTab, setFaceTab] = useState<CaptureTab>('camera')
   const [facePreview, setFacePreview] = useState<string | null>(null)
@@ -56,9 +59,37 @@ export default function ProfilFotoPage() {
     setStep(2)
   }
 
-  const handleAnalyze = () => {
+  const handleAnalyze = async () => {
     setRetakeWarning(null)
     setAnalyzing(true)
+
+    if (isApiConfigured) {
+      if (!bodyFile || !faceFile) {
+        setAnalyzing(false)
+        setRetakeWarning('Ambil foto badan dan foto wajah dulu.')
+        return
+      }
+      // POST /body/analyze -> model bentuk tubuh (BodyM + FFIT) & undertone (CIELAB)
+      try {
+        const profile = await api.analyzeBody(bodyFile, faceFile, Number(heightCm))
+        localStorage.setItem(
+          'wearwise_body_profile',
+          JSON.stringify({ ...profile, updated_at: profile.updated_at ?? profile.created_at })
+        )
+        showToast('Analisis profil tubuh & undertone selesai!', 'success')
+        router.push('/profil')
+      } catch (err) {
+        const code = (err as { code?: string }).code
+        if (code === 'retake_photo' || code === 'no_person' || code === 'no_face') {
+          setRetakeWarning(getErrorMessage(err))
+        } else {
+          showToast(getErrorMessage(err), 'error')
+        }
+      } finally {
+        setAnalyzing(false)
+      }
+      return
+    }
 
     // Simulasi panggilan POST /api/v1/body/analyze (siap disambungkan ke FastAPI)
     setTimeout(() => {
@@ -252,7 +283,8 @@ export default function ProfilFotoPage() {
                   {bodyTab === 'camera' ? (
                     <CameraCapture
                       guide="body"
-                      onCapture={(_file, url) => {
+                      onCapture={(file, url) => {
+                        setBodyFile(file)
                         setBodyPreview(url)
                         showToast('Foto tubuh siap!', 'success')
                       }}
@@ -261,7 +293,10 @@ export default function ProfilFotoPage() {
                     <ImageUploader
                       label="Unggah foto seluruh badan"
                       previewUrl={bodyPreview}
-                      onSelect={(_file, url) => setBodyPreview(url)}
+                      onSelect={(file, url) => {
+                        setBodyFile(file)
+                        setBodyPreview(url)
+                      }}
                       onClear={() => setBodyPreview(null)}
                       onError={(msg) => showToast(msg, 'error')}
                     />
@@ -320,7 +355,8 @@ export default function ProfilFotoPage() {
                   {faceTab === 'camera' ? (
                     <CameraCapture
                       guide="face"
-                      onCapture={(_file, url) => {
+                      onCapture={(file, url) => {
+                        setFaceFile(file)
                         setFacePreview(url)
                         showToast('Foto wajah siap!', 'success')
                       }}
@@ -329,7 +365,10 @@ export default function ProfilFotoPage() {
                     <ImageUploader
                       label="Unggah foto wajah di cahaya alami"
                       previewUrl={facePreview}
-                      onSelect={(_file, url) => setFacePreview(url)}
+                      onSelect={(file, url) => {
+                        setFaceFile(file)
+                        setFacePreview(url)
+                      }}
                       onClear={() => setFacePreview(null)}
                       onError={(msg) => showToast(msg, 'error')}
                     />

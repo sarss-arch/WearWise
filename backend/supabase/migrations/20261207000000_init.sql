@@ -60,6 +60,7 @@ create table if not exists public.body_profiles (
 create table if not exists public.clothes (
   id                uuid primary key default gen_random_uuid(),
   user_id           uuid not null references auth.users (id) on delete cascade,
+  name              text check (char_length(name) <= 80),
   source            text not null check (source in ('wardrobe','ecommerce')),
   category          text not null check (category in (
                       'kaos','kemeja','hoodie_sweater','jaket_outer',
@@ -110,7 +111,7 @@ create table if not exists public.tryon_history (
   category     text,
   status       text not null default 'queued' check (status in ('queued','running','done','failed')),
   result_path  text,
-  model        text check (model in ('idm_vton','ootd','stub')),
+  model        text check (model in ('idm_vton','ootd','sd_lora','stub')),
   duration_s   real,
   error        text,
   created_at   timestamptz not null default now(),

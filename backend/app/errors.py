@@ -18,6 +18,7 @@ MESSAGES = {
     "not_clothing": "Gambar ini tidak terlihat seperti pakaian.",
     "file_too_large": "Ukuran file maksimal 10 MB.",
     "unsupported_format": "Gunakan foto JPG, PNG, atau WEBP.",
+    "blank_image": "Foto kosong atau polos. Pilih foto asli pakaian/badan (bukan gambar kosong hasil simpan dari web).",
     "invalid_label": "Nilai atribut tidak dikenal.",
     "invalid_request": "Data yang dikirim tidak valid.",
     "invalid_rating": "Nilai harus 1 sampai 5.",

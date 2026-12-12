@@ -95,7 +95,10 @@ class MemoryStore:
         return self.files[path][0]
 
     def signed_url(self, path):
-        return f"memory://photos/{path}"
+        # Dilayani oleh GET /dev-files/{path} di app/main.py (hanya mode memory)
+        from ..config import get_settings
+
+        return f"{get_settings().public_url.rstrip('/')}/dev-files/{path}"
 
     def remove(self, paths):
         with self._lock:

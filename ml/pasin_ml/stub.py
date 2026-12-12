@@ -11,7 +11,7 @@ import colorsys
 import hashlib
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from . import labels
 
@@ -30,7 +30,13 @@ _COLOR_NAMES = {
     "#7f1d1d": "marun", "#f472b6": "pink", "#f97316": "oranye", "#facc15": "kuning",
     "#16a34a": "hijau", "#3f6212": "hijau army", "#14b8a6": "tosca", "#7c3aed": "ungu",
     "#a16207": "cokelat", "#d6c3a5": "krem", "#f5f5dc": "beige",
+    # nada umum pakaian (denim, dongker, abu tua) agar biru gelap tidak terbaca hijau army
+    "#3b5b7d": "biru denim", "#1f2a44": "biru dongker", "#6b7f99": "biru keabuan",
+    "#4b5563": "abu tua", "#5c4033": "cokelat tua",
+    "#b0c4de": "biru muda", "#a7c7e7": "biru muda", "#cbd3e3": "biru muda",  # biru pastel
+    "#c8d8c0": "hijau mint", "#b5c4a8": "hijau sage",  # hijau pastel
 }
+_NEUTRALS = ["#000000", "#ffffff", "#808080", "#c0c0c0", "#4b5563"]
 
 
 def _seed(image: Image.Image, salt: str) -> int:
@@ -47,16 +53,47 @@ def _hex(rgb: tuple[int, int, int]) -> str:
 
 
 def _color_name(rgb: tuple[int, int, int]) -> str:
-    def dist(h: str) -> int:
+    def dist(h: str) -> float:
+        # "redmean": jarak RGB berbobot yang lebih mirip persepsi mata
         r, g, b = int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
-        return (r - rgb[0]) ** 2 + (g - rgb[1]) ** 2 + (b - rgb[2]) ** 2
-    return _COLOR_NAMES[min(_COLOR_NAMES, key=dist)]
+        rm = (r + rgb[0]) / 2
+        dr, dg, db = r - rgb[0], g - rgb[1], b - rgb[2]
+        return (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db
+    hi, lo = max(rgb), min(rgb)
+    saturation = (hi - lo) / hi if hi else 0.0
+    # Warna hampir netral (abu/hitam/putih) jangan dipaksa jadi biru/hijau
+    pool = _NEUTRALS if saturation < 0.065 else _COLOR_NAMES
+    return _COLOR_NAMES[min(pool, key=dist)]
 
 
-def _foreground_mask(image: Image.Image) -> Image.Image:
-    """Mask kasar: piksel yang tidak mendekati putih/latar terang."""
-    gray = ImageOps.grayscale(image)
-    return gray.point(lambda v: 255 if v < 235 else 0)
+def _foreground_mask(image: Image.Image, tol: int = 10) -> Image.Image:
+    """Mask pakaian (255) vs latar (0).
+
+    Latar = piksel yang warnanya mirip tepi foto DAN tersambung ke tepi foto
+    (flood fill). Jadi bagian pakaian berwarna putih/krem di tengah foto tidak
+    ikut terhapus seperti cara lama (ambang terang saja).
+    """
+    image = image.convert("RGB")
+    W, H = image.size
+    scale = min(1.0, 512 / max(W, H))
+    small = image.resize((max(1, int(W * scale)), max(1, int(H * scale)))) if scale < 1 else image
+    w, h = small.size
+    # Warna latar = median piksel tepi
+    border = [small.getpixel((x, y)) for x in range(0, w, 2) for y in (0, h - 1)]
+    border += [small.getpixel((x, y)) for y in range(0, h, 2) for x in (0, w - 1)]
+    bg = tuple(sorted(c[i] for c in border)[len(border) // 2] for i in range(3))
+    r, g, b = ImageChops.difference(small, Image.new("RGB", small.size, bg)).split()
+    diff = ImageChops.lighter(ImageChops.lighter(r, g), b)
+    cand = diff.point(lambda v: 255 if v < tol else 0)  # mirip latar
+    framed = Image.new("L", (w + 2, h + 2), 255)
+    framed.paste(cand, (1, 1))
+    ImageDraw.floodfill(framed, (0, 0), 128)  # isi latar yang tersambung ke tepi
+    mask = framed.crop((1, 1, w + 1, h + 1)).point(lambda v: 0 if v == 128 else 255)
+    mask = mask.filter(ImageFilter.MedianFilter(3))
+    share = sum(1 for v in mask.getdata() if v) / (w * h)
+    if not 0.03 < share < 0.97:  # latar ramai/tidak jelas: kembali ke cara lama
+        mask = ImageOps.grayscale(small).point(lambda v: 255 if v < 235 else 0)
+    return mask.resize((W, H)) if scale < 1 else mask
 
 
 def _dominant_colors(image: Image.Image, k: int = 3) -> list[dict]:

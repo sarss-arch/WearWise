@@ -3,11 +3,49 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { Camera, Sparkles, AlertCircle, VideoOff } from 'lucide-react'
 import { Button } from '@/components/ui/primitives'
+import type { PoseLandmarker } from '@mediapipe/tasks-vision'
+
+// MediaPipe Pose di browser (gratis, tanpa server): melacak bahu & pinggul tiap frame
+const MP_VERSION = '1.4.0'
+const MP_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`
+const POSE_MODEL =
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task'
+
+type Pt = { x: number; y: number }
+type Body = { ls: Pt; rs: Pt; lh: Pt; rh: Pt; la: Pt; ra: Pt }
+
+async function createPose(): Promise<PoseLandmarker> {
+  const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision')
+  const fileset = await FilesetResolver.forVisionTasks(MP_WASM)
+  const make = (delegate: 'GPU' | 'CPU') =>
+    PoseLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: POSE_MODEL, delegate },
+      runningMode: 'VIDEO',
+      numPoses: 1,
+    })
+  try {
+    return await make('GPU')
+  } catch {
+    return await make('CPU') // laptop tanpa WebGL2
+  }
+}
+
+const loadImage = (src?: string) =>
+  new Promise<HTMLImageElement | null>((resolve) => {
+    if (!src) return resolve(null)
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
 
 interface LiveTryOnProps {
   activeGarmentName: string
   activeGarmentColor: string
   activeGarmentImage?: string
+  /** Gambar bawahan (opsional) agar atasan + bawahan tampil bersamaan */
+  bottomGarmentImage?: string
   onRenderHD: (capturedFrameUrl?: string) => void
   onFallbackToPhoto: () => void
 }
@@ -16,6 +54,7 @@ export function LiveTryOn({
   activeGarmentName,
   activeGarmentColor,
   activeGarmentImage,
+  bottomGarmentImage,
   onRenderHD,
   onFallbackToPhoto,
 }: LiveTryOnProps) {
@@ -23,24 +62,47 @@ export function LiveTryOn({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const garmentImgRef = useRef<HTMLImageElement | null>(null)
+  const bottomImgRef = useRef<HTMLImageElement | null>(null)
+  const poseRef = useRef<PoseLandmarker | null>(null)
+  const bodyRef = useRef<Body | null>(null)
+  const [poseStatus, setPoseStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [bodyVisible, setBodyVisible] = useState(false)
 
   const [cameraActive, setCameraActive] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [fps, setFps] = useState(0)
 
-  // Muat gambar baju jika tersedia (image_no_bg)
+  // Muat gambar baju (image_no_bg) atasan & bawahan
   useEffect(() => {
-    if (!activeGarmentImage) {
-      garmentImgRef.current = null
-      return
+    let cancelled = false
+    void loadImage(activeGarmentImage).then((img) => {
+      if (!cancelled) garmentImgRef.current = img
+    })
+    void loadImage(bottomGarmentImage).then((img) => {
+      if (!cancelled) bottomImgRef.current = img
+    })
+    return () => {
+      cancelled = true
     }
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.src = activeGarmentImage
-    img.onload = () => {
-      garmentImgRef.current = img
+  }, [activeGarmentImage, bottomGarmentImage])
+
+  // Muat model pose sekali saat kamera menyala
+  useEffect(() => {
+    if (!cameraActive || poseRef.current) return
+    let cancelled = false
+    createPose()
+      .then((pose) => {
+        if (cancelled) return pose.close()
+        poseRef.current = pose
+        setPoseStatus('ready')
+      })
+      .catch(() => !cancelled && setPoseStatus('error'))
+    return () => {
+      cancelled = true
     }
-  }, [activeGarmentImage])
+  }, [cameraActive])
+
+  useEffect(() => () => poseRef.current?.close(), [])
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -99,42 +161,90 @@ export function LiveTryOn({
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
           ctx.restore()
 
-          // Overlay pakaian 2D di area bahu-pinggul (siap disambung titik pose MediaPipe)
-          const boxW = canvas.width * 0.44
-          const boxH = canvas.height * 0.42
-          const boxX = (canvas.width - boxW) / 2
-          const boxY = canvas.height * 0.34
+          const W = canvas.width
+          const H = canvas.height
 
-          if (garmentImgRef.current) {
-            ctx.globalAlpha = 0.92
-            ctx.drawImage(garmentImgRef.current, boxX, boxY, boxW, boxH)
-            ctx.globalAlpha = 1
-          } else {
+          // Lacak pose (koordinat dicerminkan seperti video)
+          const pose = poseRef.current
+          if (pose) {
+            try {
+              const res = pose.detectForVideo(video, now)
+              const lm = res.landmarks[0]
+              const ok = lm && [11, 12, 23, 24].every((i) => (lm[i].visibility ?? 1) > 0.5)
+              if (ok) {
+                const P = (i: number): Pt => ({ x: (1 - lm[i].x) * W, y: lm[i].y * H })
+                const raw: Body = { ls: P(11), rs: P(12), lh: P(23), rh: P(24), la: P(27), ra: P(28) }
+                const prev = bodyRef.current
+                // Haluskan gerakan agar baju tidak bergetar
+                const mix = (a: Pt, b: Pt): Pt => ({ x: a.x * 0.6 + b.x * 0.4, y: a.y * 0.6 + b.y * 0.4 })
+                bodyRef.current = prev
+                  ? (Object.fromEntries(
+                      (Object.keys(raw) as (keyof Body)[]).map((k) => [k, mix(raw[k], prev[k])])
+                    ) as Body)
+                  : raw
+              } else {
+                bodyRef.current = null
+              }
+            } catch {
+              bodyRef.current = null
+            }
+          }
+          const body = bodyRef.current
+          setBodyVisible((v) => (v === !!body ? v : !!body))
+
+          const drawPiece = (img: HTMLImageElement, cx: number, top: number, w: number, angle: number) => {
+            const h = w * (img.naturalHeight / Math.max(1, img.naturalWidth))
             ctx.save()
-            ctx.globalAlpha = 0.78
-            ctx.fillStyle = activeGarmentColor
-            ctx.strokeStyle = 'rgba(255,255,255,0.8)'
-            ctx.lineWidth = 2
-            ctx.beginPath()
-            ctx.roundRect(boxX, boxY, boxW, boxH, 24)
-            ctx.fill()
-            ctx.stroke()
+            ctx.translate(cx, top)
+            ctx.rotate(angle)
+            ctx.globalAlpha = 0.95
+            ctx.drawImage(img, -w / 2, 0, w, h)
             ctx.restore()
           }
 
-          // Titik anchor bahu & pinggul (indikator tracking pose)
-          ctx.fillStyle = '#FFFFFF'
-          const anchors = [
-            [boxX + boxW * 0.12, boxY + 12],
-            [boxX + boxW * 0.88, boxY + 12],
-            [boxX + boxW * 0.18, boxY + boxH - 12],
-            [boxX + boxW * 0.82, boxY + boxH - 12],
-          ]
-          anchors.forEach(([ax, ay]) => {
+          if (body) {
+            const shW = Math.hypot(body.ls.x - body.rs.x, body.ls.y - body.rs.y)
+            const shMid = { x: (body.ls.x + body.rs.x) / 2, y: (body.ls.y + body.rs.y) / 2 }
+            const hipMid = { x: (body.lh.x + body.rh.x) / 2, y: (body.lh.y + body.rh.y) / 2 }
+            const angle = Math.atan2(body.ls.y - body.rs.y, body.ls.x - body.rs.x) + (body.ls.x < body.rs.x ? Math.PI : 0)
+            // Bawahan dulu (pinggang -> mata kaki), lalu atasan menutupi pinggang
+            const bottom = bottomImgRef.current
+            if (bottom) {
+              const ankY = Math.min(H, (body.la.y + body.ra.y) / 2)
+              const top = hipMid.y - 0.5 * shW
+              const h = Math.max(shW, (ankY - top) * 1.04)
+              drawPiece(bottom, hipMid.x, top, h * (bottom.naturalWidth / Math.max(1, bottom.naturalHeight)), 0)
+            }
+            const garment = garmentImgRef.current
+            if (garment) {
+              drawPiece(garment, shMid.x, shMid.y - 0.22 * shW, shW * 1.6, angle)
+            } else if (!bottom) {
+              ctx.save()
+              ctx.globalAlpha = 0.78
+              ctx.fillStyle = activeGarmentColor
+              ctx.beginPath()
+              ctx.roundRect(shMid.x - shW * 0.8, shMid.y - 0.2 * shW, shW * 1.6, hipMid.y - shMid.y + 0.4 * shW, 24)
+              ctx.fill()
+              ctx.restore()
+            }
+            // Titik bahu & pinggul hasil pelacakan
+            ctx.fillStyle = '#FFFFFF'
+            ;[body.ls, body.rs, body.lh, body.rh].forEach((p) => {
+              ctx.beginPath()
+              ctx.arc(p.x, p.y, 5, 0, Math.PI * 2)
+              ctx.fill()
+            })
+          } else {
+            // Belum terdeteksi: tampilkan bingkai panduan posisi badan
+            ctx.save()
+            ctx.setLineDash([10, 8])
+            ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+            ctx.lineWidth = 3
             ctx.beginPath()
-            ctx.arc(ax, ay, 4, 0, Math.PI * 2)
-            ctx.fill()
-          })
+            ctx.roundRect(W * 0.28, H * 0.12, W * 0.44, H * 0.8, 40)
+            ctx.stroke()
+            ctx.restore()
+          }
         }
       }
 
@@ -152,9 +262,22 @@ export function LiveTryOn({
     return () => cancelAnimationFrame(animId)
   }, [cameraActive, activeGarmentColor])
 
+  // Render HD memakai frame kamera BERSIH (tanpa tempelan baju) agar model try-on membaca badan asli
   const handleCaptureAndRenderHD = () => {
-    const canvas = canvasRef.current
-    const frameUrl = canvas ? canvas.toDataURL('image/jpeg', 0.9) : undefined
+    const video = videoRef.current
+    let frameUrl: string | undefined
+    if (video && video.videoWidth) {
+      const c = document.createElement('canvas')
+      c.width = video.videoWidth
+      c.height = video.videoHeight
+      const cx = c.getContext('2d')
+      if (cx) {
+        cx.translate(c.width, 0)
+        cx.scale(-1, 1)
+        cx.drawImage(video, 0, 0, c.width, c.height)
+        frameUrl = c.toDataURL('image/jpeg', 0.92)
+      }
+    }
     stopCamera()
     onRenderHD(frameUrl)
   }
@@ -178,6 +301,17 @@ export function LiveTryOn({
           <span className="px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm text-white text-xs font-sans">
             {fps} FPS
           </span>
+        </div>
+      )}
+
+      {/* Petunjuk pelacakan pose */}
+      {cameraActive && !bodyVisible && (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-black/60 backdrop-blur-sm text-white text-xs font-sans text-center">
+          {poseStatus === 'loading'
+            ? 'Memuat pelacak tubuh...'
+            : poseStatus === 'error'
+              ? 'Pelacak tubuh gagal dimuat (cek koneksi internet)'
+              : 'Mundur sedikit sampai bahu & pinggul terlihat di kamera'}
         </div>
       )}
 

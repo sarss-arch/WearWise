@@ -7,6 +7,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   not_clothing: 'Gambar ini tidak terlihat seperti pakaian.',
   file_too_large: 'Gunakan JPG/PNG maksimal 10 MB.',
   unsupported_format: 'Gunakan JPG/PNG maksimal 10 MB.',
+  blank_image: 'Foto kosong atau polos. Pilih foto asli pakaian/badan (bukan gambar kosong hasil simpan dari web).',
   consent_required: 'Setujui pemrosesan foto dulu di halaman persetujuan.',
   profile_required: 'Lengkapi profil tubuh dulu untuk melihat skor.',
   tryon_failed: 'Try-on gagal diproses. Coba lagi atau pilih pakaian lain.',
@@ -17,6 +18,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   too_many_jobs:
     'Maksimal 3 proses try-on berjalan bersamaan. Tunggu salah satu selesai dulu ya.',
   invalid_rating: 'Nilai penilaian harus antara 1 sampai 5.',
+  invalid_request: 'Data yang dikirim belum lengkap atau tidak sesuai.',
+  wrong_category: 'Kategori pakaian tidak cocok untuk slot ini.',
+  network: 'Tidak bisa terhubung ke server WearWise. Pastikan backend menyala.',
 }
 
 export interface ApiErrorShape {
@@ -33,6 +37,12 @@ export interface ApiErrorShape {
 export function getErrorMessage(err: unknown): string {
   if (typeof err === 'string') {
     return ERROR_MESSAGES[err] ?? err
+  }
+
+  // ApiError dari lib/api.ts membawa properti `code`
+  if (err && typeof err === 'object' && 'code' in err) {
+    const code = String((err as { code: unknown }).code)
+    if (ERROR_MESSAGES[code]) return ERROR_MESSAGES[code]
   }
 
   if (err && typeof err === 'object') {

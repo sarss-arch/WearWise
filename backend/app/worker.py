@@ -33,7 +33,8 @@ def _garments(store: AdminStore, job: dict) -> list[dict]:
         if not rows:
             raise RuntimeError("pakaian untuk job ini sudah dihapus")
         c = rows[0]
-        out.append({"path": c.get("image_no_bg_path") or c["image_path"], "category": c["category"]})
+        out.append({"path": c.get("image_no_bg_path") or c["image_path"], "category": c["category"],
+                    "colors": c.get("colors") or [], "pattern": c.get("pattern"), "name": c.get("name")})
     if not out:
         raise RuntimeError("job tidak berisi pakaian")
     return out
@@ -50,7 +51,7 @@ def process(store: AdminStore, job: dict) -> None:
             for i, g in enumerate(_garments(store, job)):
                 local = tmpdir / f"garment{i}{Path(g['path']).suffix}"
                 local.write_bytes(store.download(g["path"]))
-                garments.append({"path": str(local), "category": g["category"]})
+                garments.append({**g, "path": str(local)})
             out = tmpdir / "result.jpg"
             res = run_tryon(str(person), garments, str(out))
             result_path = f"{job['user_id']}/tryon/result-{job['id']}.jpg"

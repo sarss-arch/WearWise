@@ -44,12 +44,12 @@ export default function DaftarPage() {
           setLoading(false)
           return
         }
-      } else {
-        localStorage.setItem(
-          'wearwise_user',
-          JSON.stringify({ name: nama.trim(), email: email.trim() })
-        )
       }
+      // Disimpan di kedua mode: nama tampil di menu & token dev untuk backend memory
+      localStorage.setItem(
+        'wearwise_user',
+        JSON.stringify({ name: nama.trim(), email: email.trim() })
+      )
 
       showToast('Akun berhasil dibuat! Lanjut ke persetujuan data.', 'success')
       router.push('/persetujuan')

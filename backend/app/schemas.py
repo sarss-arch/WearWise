@@ -82,6 +82,7 @@ class Top3(BaseModel):
 
 class Clothing(BaseModel):
     id: str
+    name: Optional[str] = Field(None, description="Nama bebas dari pengguna, mis. 'Kemeja Putih Kantor'")
     source: Literal["wardrobe", "ecommerce"]
     category: Category
     category_top3: list[Top3]
@@ -100,6 +101,7 @@ class Clothing(BaseModel):
 
 
 class ClothingPatch(BaseModel):
+    name: Optional[str] = Field(None, max_length=80)
     category: Optional[Category] = None
     style: Optional[Style] = None
     pattern: Optional[Pattern] = None

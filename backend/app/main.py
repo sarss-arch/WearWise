@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 
 from . import errors
 from .config import get_settings
@@ -47,6 +47,18 @@ errors.install(app)
 
 for r in (basic.router, body.router, wardrobe.router, recommend.router, tryon.router, me.router):
     app.include_router(r, prefix="/api/v1")
+
+
+@app.get("/dev-files/{path:path}", include_in_schema=False)
+def dev_file(path: str):
+    """Mode memory saja: tampilkan foto yang tersimpan di RAM (pengganti Supabase Storage)."""
+    if get_settings().store != "memory":
+        raise errors.ApiError("not_found", 404)
+    item = memory_store().files.get(path)
+    if item is None:
+        raise errors.ApiError("not_found", 404)
+    data, content_type = item
+    return Response(data, media_type=content_type, headers={"Cache-Control": "private, max-age=600"})
 
 
 @app.get("/", include_in_schema=False)

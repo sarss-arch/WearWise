@@ -6,7 +6,7 @@ import io
 import uuid
 
 from fastapi import UploadFile
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps, ImageStat, UnidentifiedImageError
 
 from .config import get_settings
 from .errors import ApiError
@@ -29,6 +29,15 @@ async def read_image(upload: UploadFile) -> tuple[Image.Image, bytes, str]:
     if fmt not in _ALLOWED:
         raise ApiError("unsupported_format", 415)
     img = ImageOps.exif_transpose(img)  # foto HP sering terbalik tanpa ini
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        # PNG transparan: tempel di latar terang. Area transparan yang jadi hitam
+        # membuat model bentuk tubuh & warna salah baca.
+        rgba = img.convert("RGBA")
+        flat = Image.new("RGB", rgba.size, (240, 238, 240))
+        flat.paste(rgba, mask=rgba.getchannel("A"))
+        img = flat
+    if max(ImageStat.Stat(img.convert("L")).stddev) < 2:  # satu warna saja = gambar kosong
+        raise ApiError("blank_image", 422)
     return img, data, _ALLOWED[fmt]
 
 

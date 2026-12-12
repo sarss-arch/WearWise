@@ -11,7 +11,47 @@ import {
   Shirt,
   Shuffle,
 } from 'lucide-react'
-import { OUTFITS, type Category } from '@/data/outfits'
+import { OUTFITS, type Category, type Outfit as ShowcaseOutfit } from '@/data/outfits'
+import { api, isApiConfigured, type ApiOutfit } from '@/lib/api'
+import { defaultClothingName } from '@/lib/data'
+import { isBottomCategory } from '@/lib/mockWardrobe'
+
+/** Skor backend 0-100 (stub lama 0-1) -> persen bulat. */
+const pct = (s: number) => Math.round(s <= 1 ? s * 100 : s)
+
+/** Ubah outfit rekomendasi backend menjadi kartu showroom Beranda. */
+function toShowcase(o: ApiOutfit, idx: number): ShowcaseOutfit {
+  const topName = o.top.name?.trim() || defaultClothingName(o.top)
+  const bottomName = o.bottom ? o.bottom.name?.trim() || defaultClothingName(o.bottom) : ''
+  const cat = o.top.category
+  return {
+    id: idx + 1,
+    name: bottomName ? `${topName} + ${bottomName}` : topName,
+    category:
+      cat === 'terusan'
+        ? 'Dresses'
+        : cat === 'jaket_outer'
+          ? 'Outerwear'
+          : isBottomCategory(cat)
+            ? 'Bottoms'
+            : 'Tops',
+    styleTag: o.top.style === 'formal' ? 'Formal' : o.top.style === 'sporty' ? 'Sporty' : 'Kasual',
+    matchScore: pct(o.score),
+    garmentType: cat === 'terusan' ? 'dress' : cat === 'jaket_outer' ? 'jacket' : 'shirt',
+    // Satu warna per nama (dipakai sebagai key di daftar warna)
+    colors: [...o.top.colors, ...(o.bottom?.colors ?? [])]
+      .filter((c, i, all) => all.findIndex((x) => x.name === c.name) === i)
+      .slice(0, 4)
+      .map((c) => ({ name: c.name, hex: c.hex })),
+    garmentImage: o.top.image_no_bg_url ?? o.top.image_url ?? undefined,
+    // Hasil pra-render try-on (ruang pas) jika sudah selesai
+    modelImage:
+      (o.tryon?.status === 'done' ? o.tryon.result_url : null) ??
+      o.top.image_no_bg_url ??
+      o.top.image_url ??
+      undefined,
+  }
+}
 import GarmentPreview from '@/components/GarmentPreview'
 import { AppShell } from '@/components/AppShell'
 
@@ -31,6 +71,28 @@ export default function BerandaPage() {
   const [direction, setDirection] = useState(1)
   const [selectedColorIndex, setSelectedColorIndex] = useState(0)
   const [savedIds, setSavedIds] = useState<number[]>([])
+  // Mode API: rekomendasi pribadi dari GET /recommend/outfits
+  const [apiOutfits, setApiOutfits] = useState<ApiOutfit[] | null>(null)
+  const [apiNotice, setApiNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isApiConfigured) return
+    api
+      .outfits(10)
+      .then((list) => {
+        setApiOutfits(list)
+        if (list.length === 0)
+          setApiNotice('Tambahkan minimal 1 atasan dan 1 bawahan ke lemari untuk melihat rekomendasi pribadimu. Sementara ini contoh dari WearWise.')
+      })
+      .catch((err) => {
+        const code = (err as { code?: string }).code
+        setApiNotice(
+          code === 'profile_required'
+            ? 'Lengkapi profil tubuh dulu agar rekomendasi disesuaikan denganmu. Sementara ini contoh dari WearWise.'
+            : 'Rekomendasi pribadi belum bisa dimuat. Sementara ini contoh dari WearWise.'
+        )
+      })
+  }, [])
 
   useEffect(() => {
     try {
@@ -52,19 +114,26 @@ export default function BerandaPage() {
     [isFemale]
   )
 
+  const sourceOutfits = useMemo(
+    () => (apiOutfits && apiOutfits.length ? apiOutfits.map(toShowcase) : OUTFITS),
+    [apiOutfits]
+  )
+
   const availableOutfits = useMemo(
     () =>
       isFemale
-        ? OUTFITS
-        : OUTFITS.filter((item) => item.category !== 'Dresses'),
-    [isFemale]
+        ? sourceOutfits
+        : sourceOutfits.filter((item) => item.category !== 'Dresses'),
+    [isFemale, sourceOutfits]
   )
 
   const filteredOutfits = useMemo(
     () =>
       category === 'All'
         ? availableOutfits
-        : availableOutfits.filter((item) => item.category === category),
+        : availableOutfits.filter((item) => item.category === category).length
+          ? availableOutfits.filter((item) => item.category === category)
+          : availableOutfits,
     [availableOutfits, category]
   )
 
@@ -137,6 +206,22 @@ export default function BerandaPage() {
   }
 
   const handleGoTryOn = () => {
+    const apiOutfit =
+      apiOutfits && apiOutfits.length ? apiOutfits[activeOutfit.id - 1] : undefined
+    if (apiOutfit) {
+      // Kirim id pakaian asli ke halaman Coba Virtual
+      sessionStorage.setItem(
+        'wearwise_tryon_item',
+        JSON.stringify({
+          id: apiOutfit.top.id,
+          bottom_id: apiOutfit.bottom?.id ?? null,
+          name: activeOutfit.name,
+          color: activeColor.hex,
+        })
+      )
+      router.push('/tryon')
+      return
+    }
     sessionStorage.setItem(
       'wearwise_tryon_item',
       JSON.stringify({
@@ -163,6 +248,12 @@ export default function BerandaPage() {
 
         {/* Overlay Lembut */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#2A1727]/20 via-white/15 to-[#EFE7EF]/55 backdrop-blur-[1px]" />
+
+        {apiNotice && (
+          <div className="relative z-20 mx-auto mb-2 max-w-xl rounded-full bg-white/90 border border-[#E5D6E4] px-4 py-1.5 text-center text-xs font-sans text-[#5B2E53] shadow-xs">
+            {apiNotice}
+          </div>
+        )}
 
         {/* Pil Kategori Atas */}
         <div className="relative z-20 flex justify-center shrink-0">

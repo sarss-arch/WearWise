@@ -14,6 +14,8 @@ import { AppShell } from '@/components/AppShell'
 import { Button, Card } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/Toast'
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
+import { api, isApiConfigured } from '@/lib/api'
+import { getErrorMessage } from '@/lib/errors'
 
 export default function PengaturanPage() {
   const router = useRouter()
@@ -51,10 +53,27 @@ export default function PengaturanPage() {
     } catch {
       // abaikan jika JSON kosong
     }
+    if (isApiConfigured) {
+      api
+        .getConsent()
+        .then((c) => {
+          setBodyPhoto(c.body_photo)
+          setFacePhoto(c.face_photo)
+          setResearch(c.research)
+        })
+        .catch(() => undefined)
+    }
   }, [])
 
-  const handleSaveConsent = () => {
-    // Siap dihubungkan ke POST /api/v1/consent
+  const handleSaveConsent = async () => {
+    if (isApiConfigured) {
+      try {
+        await api.giveConsent({ body_photo: bodyPhoto, face_photo: facePhoto, research })
+      } catch (err) {
+        showToast(getErrorMessage(err), 'error')
+        return
+      }
+    }
     localStorage.setItem(
       'wearwise_consent',
       JSON.stringify({
@@ -67,8 +86,17 @@ export default function PengaturanPage() {
     showToast('Perubahan persetujuan data berhasil disimpan.', 'success')
   }
 
-  const handleDeleteBodyProfile = () => {
-    // Siap dihubungkan ke DELETE /api/v1/body/profile
+  const handleDeleteBodyProfile = async () => {
+    if (isApiConfigured) {
+      try {
+        await api.deleteProfile()
+      } catch (err) {
+        if ((err as { code?: string }).code !== 'not_found') {
+          showToast(getErrorMessage(err), 'error')
+          return
+        }
+      }
+    }
     localStorage.removeItem('wearwise_body_profile')
     showToast('Profil tubuh dan foto terkait telah dihapus.', 'info')
   }
@@ -77,7 +105,15 @@ export default function PengaturanPage() {
     if (confirmDeleteText !== 'HAPUS') return
     setDeletingAccount(true)
 
-    // Siap dihubungkan ke DELETE /api/v1/me
+    if (isApiConfigured) {
+      try {
+        await api.deleteMe() // hapus semua data + akun di server
+      } catch (err) {
+        showToast(getErrorMessage(err), 'error')
+        setDeletingAccount(false)
+        return
+      }
+    }
     localStorage.removeItem('wearwise_user')
     localStorage.removeItem('wearwise_consent')
     localStorage.removeItem('wearwise_body_profile')

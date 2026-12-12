@@ -31,6 +31,9 @@ import {
   isBottomCategory,
   type ClothingItem,
 } from '@/lib/mockWardrobe'
+import { api, isApiConfigured, type ApiClothing } from '@/lib/api'
+import { defaultClothingName } from '@/lib/data'
+import { getErrorMessage } from '@/lib/errors'
 
 const COLOR_OPTIONS = [
   { name: 'Cream', hex: '#EDE0D2' },
@@ -54,7 +57,10 @@ export default function TambahPakaianPage() {
   // Form Koreksi Atribut (Kontrak Enum PRD)
   const [name, setName] = useState('')
   const [category, setCategory] = useState<Category>('kemeja')
-  const [top3Categories] = useState<Category[]>([
+  const [scannedItem, setScannedItem] = useState<ApiClothing | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [detectedColors, setDetectedColors] = useState<{ name: string; hex: string }[]>([])
+  const [top3Categories, setTop3Categories] = useState<Category[]>([
     'kemeja',
     'kaos',
     'hoodie_sweater',
@@ -65,9 +71,61 @@ export default function TambahPakaianPage() {
   const [neckline, setNeckline] = useState<Neckline>('kerah')
   const [colorHex, setColorHex] = useState(COLOR_OPTIONS[0].hex)
 
-  const handleScanImage = (_file: File, url: string) => {
+  const colorOptions = [
+    ...detectedColors,
+    ...COLOR_OPTIONS.filter((c) => !detectedColors.some((d) => d.hex === c.hex)),
+  ]
+
+  // Hasil scan langsung tersimpan di server.
+  // - Tombol "Hapus": buang hasil scan itu (batal menambah pakaian).
+  // - "Ganti Foto"/unggah lagi: pakaian sebelumnya tetap disimpan dengan nama di form.
+  const discardUnsavedScan = () => {
+    if (isApiConfigured && scannedItem) {
+      void api.deleteClothing(scannedItem.id).catch(() => undefined)
+      setScannedItem(null)
+    }
+  }
+  const keepPreviousScan = () => {
+    if (isApiConfigured && scannedItem) {
+      const keepName = name.trim() || defaultClothingName(scannedItem)
+      void api.updateClothing(scannedItem.id, { name: keepName }).catch(() => undefined)
+      showToast(`"${keepName}" tersimpan di lemari.`, 'success')
+      setScannedItem(null)
+    }
+  }
+
+  const handleScanImage = async (file: File, url: string) => {
+    keepPreviousScan()
     setPreviewUrl(url)
     setScanning(true)
+
+    if (isApiConfigured) {
+      // POST /wardrobe/scan atau /product/import -> model AI asli (EfficientNet-B0)
+      try {
+        const res = await api.scanClothing(file, source)
+        setScannedItem(res)
+        setCategory(res.category)
+        setTop3Categories(res.category_top3.map((t) => t.label))
+        setStyle(res.style)
+        setPattern(res.pattern)
+        setSilhouette(res.silhouette)
+        if (res.neckline) setNeckline(res.neckline)
+        const colors = res.colors.map((c) => ({ name: c.name, hex: c.hex }))
+        setDetectedColors(colors)
+        if (colors[0]) setColorHex(colors[0].hex)
+        if (res.image_no_bg_url) setPreviewUrl(res.image_no_bg_url)
+        setName(defaultClothingName(res)) // nama otomatis untuk tiap foto baru
+        setScanned(true)
+        const conf = Math.round((res.confidence.category ?? 0) * 100)
+        showToast(`AI mengenali pakaian (yakin ${conf}%). Periksa atau koreksi di bawah.`, 'success')
+      } catch (err) {
+        setPreviewUrl(null)
+        showToast(getErrorMessage(err), 'error')
+      } finally {
+        setScanning(false)
+      }
+      return
+    }
 
     // Simulasi POST /wardrobe/scan atau POST /product/import
     setTimeout(() => {
@@ -84,12 +142,45 @@ export default function TambahPakaianPage() {
     }, 1000)
   }
 
-  const handleSave = (e: FormEvent<HTMLFormElement>) => {
+  const handleSave = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!name.trim()) return
 
+    if (isApiConfigured) {
+      if (!scannedItem) {
+        showToast('Unggah foto pakaian dulu agar AI bisa memindainya.', 'error')
+        return
+      }
+      // Kirim hanya atribut yang dikoreksi pengguna (dipakai Bryan untuk evaluasi)
+      const patch: Parameters<typeof api.updateClothing>[1] = { name: name.trim() }
+      if (category !== scannedItem.category) patch.category = category
+      if (style !== scannedItem.style) patch.style = style
+      if (pattern !== scannedItem.pattern) patch.pattern = pattern
+      if (silhouette !== scannedItem.silhouette) patch.silhouette = silhouette
+      const wantNeck = isBottomCategory(category) ? null : neckline
+      if (wantNeck !== scannedItem.neckline) patch.neckline = wantNeck
+      if (colorHex !== scannedItem.colors[0]?.hex) {
+        const chosen = colorOptions.find((c) => c.hex === colorHex) ?? COLOR_OPTIONS[0]
+        patch.colors = [
+          { hex: chosen.hex, name: chosen.name, share: 0.9 },
+          ...scannedItem.colors.filter((c) => c.hex !== chosen.hex).slice(0, 2),
+        ]
+      }
+      setSaving(true)
+      try {
+        await api.updateClothing(scannedItem.id, patch)
+        showToast('Pakaian berhasil disimpan ke lemari!', 'success')
+        router.push('/lemari')
+      } catch (err) {
+        showToast(getErrorMessage(err), 'error')
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
+
     const chosenColor =
-      COLOR_OPTIONS.find((c) => c.hex === colorHex) ?? COLOR_OPTIONS[0]
+      colorOptions.find((c) => c.hex === colorHex) ?? COLOR_OPTIONS[0]
 
     const newItem: ClothingItem = {
       id: `cl-${Date.now()}`,
@@ -191,6 +282,7 @@ export default function TambahPakaianPage() {
             previewUrl={previewUrl}
             onSelect={handleScanImage}
             onClear={() => {
+              discardUnsavedScan()
               setPreviewUrl(null)
               setScanned(false)
             }}
@@ -351,7 +443,7 @@ export default function TambahPakaianPage() {
                     Warna Dominan
                   </label>
                   <div className="flex items-center gap-2 flex-wrap pt-1">
-                    {COLOR_OPTIONS.map((c) => (
+                    {colorOptions.map((c) => (
                       <button
                         key={c.hex}
                         type="button"
@@ -370,8 +462,8 @@ export default function TambahPakaianPage() {
               </div>
 
               <div className="pt-2">
-                <Button type="submit" fullWidth size="lg">
-                  Simpan ke Lemari
+                <Button type="submit" fullWidth size="lg" disabled={saving}>
+                  {saving ? 'Menyimpan...' : 'Simpan ke Lemari'}
                 </Button>
               </div>
             </form>

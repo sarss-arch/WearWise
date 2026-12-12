@@ -1,13 +1,18 @@
 """Pengaturan backend dari variabel lingkungan (.env)."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # backend/.env selalu dibaca (juga saat worker dijalankan dari root repo); variabel lingkungan menang
+    model_config = SettingsConfigDict(
+        env_file=(str(Path(__file__).resolve().parents[1] / ".env"), ".env"),
+        env_file_encoding="utf-8", extra="ignore",
+    )
 
     # memory = data disimpan di RAM (untuk dev & tes, tanpa Supabase)
     # supabase = memakai project Supabase asli
@@ -19,6 +24,8 @@ class Settings(BaseSettings):
     storage_bucket: str = "photos"
 
     inline_worker: bool = True  # hanya berlaku saat STORE=memory
+    # Alamat backend ini dari sisi browser; dipakai mode memory untuk link foto /dev-files/...
+    public_url: str = "http://localhost:8000"
 
     cors_origins: str = "http://localhost:3000"
     signed_url_ttl_s: int = 600
