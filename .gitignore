@@ -17,6 +17,7 @@ node_modules/
 
 # data & model (simpan di Drive / Hugging Face Hub, bukan GitHub)
 data/
+ml/weights/
 *.onnx
 *.joblib
 *.pt
