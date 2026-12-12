@@ -12,7 +12,7 @@ def _url(store: Store, path: str | None) -> str | None:
 def clothing(store: Store, row: Row) -> dict:
     return {
         **{k: row.get(k) for k in (
-            "id", "source", "category", "category_top3", "style", "pattern", "silhouette", "neckline",
+            "id", "name", "source", "category", "category_top3", "style", "pattern", "silhouette", "neckline",
             "colors", "anchors", "confidence", "corrected", "model_version", "created_at")},
         "image_url": _url(store, row.get("image_path")),
         "image_no_bg_url": _url(store, row.get("image_no_bg_path")),

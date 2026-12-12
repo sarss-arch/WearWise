@@ -858,6 +858,13 @@ components:
             exclusiveMinimum: 0.0
           - type: 'null'
           title: Crop H
+        name:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Name
+          description: Nama pakaian (opsional)
       type: object
       required:
       - image
@@ -876,6 +883,13 @@ components:
           - ecommerce
           title: Source
           default: wardrobe
+        name:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Name
+          description: Nama pakaian (opsional)
       type: object
       required:
       - image
@@ -885,6 +899,12 @@ components:
         id:
           type: string
           title: Id
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+          description: Nama bebas dari pengguna, mis. 'Kemeja Putih Kantor'
         source:
           type: string
           enum:
@@ -1000,6 +1020,12 @@ components:
       title: Clothing
     ClothingPatch:
       properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Name
         category:
           anyOf:
           - type: string

@@ -264,8 +264,8 @@ def score_outfit(
 
     best_k = max(eval_comp, key=eval_comp.get)
     fmt = {
-        "siluet": top.get("silhouette") or "lurus",
-        "kategori": top.get("category") or "pakaian",
+        "siluet": (top.get("silhouette") or "lurus").replace("_", " "),
+        "kategori": (top.get("category") or "pakaian").replace("_", " "),
         "bentuk_tubuh": bs,
         "warna": _item_color_label(top),
         "undertone": ut,

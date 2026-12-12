@@ -28,7 +28,17 @@ import { AppShell } from '@/components/AppShell'
 import { LiveTryOn } from '@/components/LiveTryOn'
 import { LoadingState } from '@/components/ui/states'
 import { useToast } from '@/components/ui/Toast'
-import { loadTryonHistory, saveTryonHistory } from '@/lib/mockWardrobe'
+import { loadTryonHistory, saveTryonHistory, isBottomCategory } from '@/lib/mockWardrobe'
+import {
+  api,
+  isApiConfigured,
+  waitForTryon,
+  dataUrlToBlob,
+  type ApiClothing,
+  type ApiOutfit,
+} from '@/lib/api'
+import { defaultClothingName } from '@/lib/data'
+import { getErrorMessage } from '@/lib/errors'
 
 type StyleFilter = 'Semua' | 'Kasual' | 'Formal'
 type WardrobeTab = 'Atasan' | 'Bawahan'
@@ -226,6 +236,44 @@ const DEFAULT_LOOK: MatchLook = {
     'Pilih 1 Atasan dan 1 Bawahan di kolom Lemari Saya untuk melihat hasil Mix & Match dan skor kecocokan gabungannya.',
 }
 
+// ------------------------------------------------------------------ mode API (backend asli)
+const pct = (s: number) => Math.round(s <= 1 ? s * 100 : s)
+
+function lookLabel(score: number) {
+  return score >= 85 ? 'Sangat Cocok' : score >= 70 ? 'Cocok' : score >= 55 ? 'Cukup Cocok' : 'Kurang Cocok'
+}
+
+function outfitLook(o: ApiOutfit): MatchLook {
+  const score = pct(o.score)
+  return {
+    score,
+    label: lookLabel(score),
+    colorHarmony: pct(o.components.color),
+    bodyShape: pct(o.components.body),
+    styleCompatibility: pct(o.components.undertone),
+    reason: o.reasons.join(' '),
+  }
+}
+
+function apiToWardrobeItem(c: ApiClothing): WardrobeItem {
+  const image = c.image_no_bg_url ?? c.image_url ?? BASE_MODEL_IMAGE
+  return {
+    id: c.id,
+    name: c.name?.trim() || defaultClothingName(c),
+    category: isBottomCategory(c.category) ? 'Bawahan' : 'Atasan',
+    isDress: c.category === 'terusan',
+    style: c.style === 'formal' ? 'Formal' : 'Kasual',
+    color: c.colors[0]?.hex ?? '#DFCEBC',
+    colorName: c.colors[0]?.name ?? '-',
+    image,
+    modelImage: image,
+    look: {
+      ...DEFAULT_LOOK,
+      reason: 'Pilih pasangannya (atasan + bawahan) untuk melihat skor kecocokan dari AI.',
+    },
+  }
+}
+
 function SparkleIcon({ className = 'w-5 h-5' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -263,12 +311,67 @@ export default function TryOnPage() {
   const [selectedColor, setSelectedColor] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<WardrobeTab>('Atasan')
   // Default langsung menampilkan Mix & Match: Blus Espresso (slot 0) + Celana Corduroy (slot 1)
-  const [slots, setSlots] = useState<(WardrobeItem | null)[]>([
-    WARDROBE_ITEMS[0],
-    WARDROBE_ITEMS[3],
-    null,
-    null,
-  ])
+  const [slots, setSlots] = useState<(WardrobeItem | null)[]>(
+    isApiConfigured
+      ? [null, null, null, null]
+      : [WARDROBE_ITEMS[0], WARDROBE_ITEMS[3], null, null]
+  )
+
+  // State mode API
+  const [apiItems, setApiItems] = useState<WardrobeItem[] | null>(null)
+  const [apiPresets, setApiPresets] = useState<ComboPreset[]>([])
+  const [prerenderByKey, setPrerenderByKey] = useState<Record<string, string>>({})
+  const [personPhoto, setPersonPhoto] = useState<string | null>(null)
+  const [apiLook, setApiLook] = useState<MatchLook | null>(null)
+  const [apiOutfitId, setApiOutfitId] = useState<string | null>(null)
+  const [tryonJobId, setTryonJobId] = useState<string | null>(null)
+  const items = isApiConfigured ? (apiItems ?? []) : WARDROBE_ITEMS
+  // Mode API: pilihan warna = warna dominan pakaian di lemari pengguna
+  const colorSwatches = isApiConfigured
+    ? items
+        .map((w) => ({ hex: w.color, name: w.colorName }))
+        .filter((c, i, all) => all.findIndex((x) => x.hex === c.hex) === i)
+        .slice(0, 8)
+    : COLOR_SWATCHES
+  const presets = isApiConfigured ? apiPresets : AI_COMBO_PRESETS
+
+  // Muat lemari, foto profil, dan rekomendasi (beserta hasil pra-render) dari backend
+  useEffect(() => {
+    if (!isApiConfigured) return
+    api
+      .listClothes()
+      .then((list) => setApiItems(list.map(apiToWardrobeItem)))
+      .catch((err) => {
+        setApiItems([])
+        showToast(getErrorMessage(err), 'error')
+      })
+    api
+      .getProfile()
+      .then((p) => setPersonPhoto(p.body_photo_url ?? null))
+      .catch(() => setPersonPhoto(null))
+    api
+      .outfits(5)
+      .then((list) => {
+        const byKey: Record<string, string> = {}
+        setApiPresets(
+          list.map((o) => {
+            const done = o.tryon?.status === 'done' ? o.tryon.result_url : null
+            if (done) byKey[`${o.top.id}+${o.bottom?.id ?? ''}`] = done
+            const topName = o.top.name?.trim() || defaultClothingName(o.top)
+            const bottomName = o.bottom ? o.bottom.name?.trim() || defaultClothingName(o.bottom) : ''
+            return {
+              topId: o.top.id,
+              bottomId: o.bottom?.id ?? null,
+              title: bottomName ? `${topName} + ${bottomName}` : topName,
+              modelImage: done ?? o.top.image_no_bg_url ?? o.top.image_url ?? BASE_MODEL_IMAGE,
+              look: outfitLook(o),
+            }
+          })
+        )
+        setPrerenderByKey(byKey)
+      })
+      .catch(() => setApiPresets([]))
+  }, [showToast])
   const [zoomed, setZoomed] = useState(false)
   const [saved, setSaved] = useState(false)
   const [presetIndex, setPresetIndex] = useState(0)
@@ -285,17 +388,27 @@ export default function TryOnPage() {
 
   // Terima item yang dikirim dari halaman Beranda atau Lemari
   useEffect(() => {
+    if (items.length === 0) return
     try {
       const raw = sessionStorage.getItem('wearwise_tryon_item')
       if (!raw) return
       const incoming = JSON.parse(raw) as {
         id: number | string
+        bottom_id?: string | null
         name: string
         color: string
         image?: string
       }
 
-      const matched = WARDROBE_ITEMS.find(
+      if (isApiConfigured && incoming.bottom_id) {
+        const top = items.find((w) => String(w.id) === String(incoming.id)) ?? null
+        const bottom = items.find((w) => String(w.id) === incoming.bottom_id) ?? null
+        setSlots([top, bottom, null, null])
+        sessionStorage.removeItem('wearwise_tryon_item')
+        return
+      }
+
+      const matched = items.find(
         (w) =>
           String(w.id) === String(incoming.id) ||
           w.name.toLowerCase() === incoming.name.toLowerCase() ||
@@ -307,7 +420,10 @@ export default function TryOnPage() {
         if (matched.category === 'Atasan') {
           nextSlots[0] = matched
           // Jika bukan gaun, pasangkan default dengan celana corduroy agar langsung terlihat Mix & Match
-          if (!matched.isDress) nextSlots[1] = WARDROBE_ITEMS[3]
+          if (!matched.isDress)
+            nextSlots[1] = isApiConfigured
+              ? (items.find((w) => w.category === 'Bawahan') ?? null)
+              : WARDROBE_ITEMS[3]
         } else {
           nextSlots[1] = matched
         }
@@ -319,7 +435,7 @@ export default function TryOnPage() {
     } catch {
       // abaikan
     }
-  }, [])
+  }, [items])
 
   // Penghitung detik selama Render HD
   useEffect(() => {
@@ -338,7 +454,11 @@ export default function TryOnPage() {
     activeTop && activeBottom ? `${activeTop.id}+${activeBottom.id}` : ''
   const matchedCombo = comboKey ? MIX_MATCH_COMBOS[comboKey] : undefined
 
-  const activeModelImage = matchedCombo
+  const activeModelImage = isApiConfigured
+    ? (activeTop && prerenderByKey[`${activeTop.id}+${activeBottom?.id ?? ''}`]) ||
+      personPhoto ||
+      BASE_MODEL_IMAGE
+    : matchedCombo
     ? matchedCombo.modelImage
     : activeTop
       ? activeTop.modelImage
@@ -346,7 +466,16 @@ export default function TryOnPage() {
         ? activeBottom.modelImage
         : BASE_MODEL_IMAGE
 
-  const currentLook = matchedCombo
+  const currentLook = isApiConfigured
+    ? (apiLook ?? {
+        ...DEFAULT_LOOK,
+        score: 0,
+        label: 'Belum dinilai',
+        colorHarmony: 0,
+        bodyShape: 0,
+        styleCompatibility: 0,
+      })
+    : matchedCombo
     ? matchedCombo.look
     : activeTop
       ? activeTop.look
@@ -363,7 +492,36 @@ export default function TryOnPage() {
           ? activeBottom.name
           : 'Tampilan Dasar'
 
-  const filteredItems = WARDROBE_ITEMS.filter((item) => {
+  // Mode API: minta skor kecocokan ke backend tiap kali pasangan berubah
+  const activeTopId = activeTop?.id
+  const activeBottomId = activeBottom?.id
+  const activeTopIsDress = Boolean(activeTop?.isDress)
+  useEffect(() => {
+    if (!isApiConfigured) return
+    setApiOutfitId(null)
+    if (!activeTopId || (!activeBottomId && !activeTopIsDress)) {
+      setApiLook(null)
+      return
+    }
+    let cancelled = false
+    api
+      .score(String(activeTopId), activeBottomId ? String(activeBottomId) : null)
+      .then((o) => {
+        if (cancelled) return
+        setApiLook(outfitLook(o))
+        setApiOutfitId(o.id ?? null)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setApiLook(null)
+        showToast(getErrorMessage(err), 'error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeTopId, activeBottomId, activeTopIsDress, showToast])
+
+  const filteredItems = items.filter((item) => {
     if (item.category !== activeTab) return false
     if (styleFilter !== 'Semua' && item.style !== styleFilter) return false
     if (selectedColor && item.color !== selectedColor) return false
@@ -395,8 +553,8 @@ export default function TryOnPage() {
   }
 
   const handleApplyPreset = (preset: ComboPreset, idx: number) => {
-    const top = WARDROBE_ITEMS.find((w) => w.id === preset.topId) ?? null
-    const bottom = WARDROBE_ITEMS.find((w) => w.id === preset.bottomId) ?? null
+    const top = items.find((w) => w.id === preset.topId) ?? null
+    const bottom = items.find((w) => w.id === preset.bottomId) ?? null
     setSlots([top, bottom, null, null])
     setPresetIndex(idx)
     setSaved(false)
@@ -404,8 +562,9 @@ export default function TryOnPage() {
   }
 
   const handleTryAnotherLook = () => {
-    const nextIdx = (presetIndex + 1) % AI_COMBO_PRESETS.length
-    handleApplyPreset(AI_COMBO_PRESETS[nextIdx], nextIdx)
+    if (presets.length === 0) return
+    const nextIdx = (presetIndex + 1) % presets.length
+    handleApplyPreset(presets[nextIdx], nextIdx)
   }
 
   const handleRemoveSlot = (index: number) => {
@@ -416,7 +575,50 @@ export default function TryOnPage() {
     })
   }
 
+  /** Mode API: POST /tryon -> worker GPU (Colab) -> pantau GET /tryon/{id} tiap 3 detik. */
+  const renderWithApi = async (capturedFrame?: string) => {
+    const single = activeTop ?? activeBottom
+    const target = apiOutfitId
+      ? { outfitId: apiOutfitId }
+      : single && !(activeTop && activeBottom)
+        ? { clothesId: String(single.id) }
+        : null
+    if (!target) {
+      showToast('Pilih pakaian dulu (atau tunggu skor selesai dihitung).', 'error')
+      return
+    }
+    setRenderSeconds(0)
+    setRenderStatusText('Mengirim ke antrean GPU...')
+    setFeedbackSent(false)
+    setStageMode('rendering')
+    try {
+      const photo = capturedFrame ? await dataUrlToBlob(capturedFrame) : undefined
+      const job = await api.createTryon(target, photo)
+      setTryonJobId(job.job_id)
+      const final = await waitForTryon(job.job_id, (j) =>
+        setRenderStatusText(
+          j.status === 'queued' ? 'Dalam antrean GPU...' : 'Model try-on sedang merender...'
+        )
+      )
+      if (final.status === 'done' && final.result_url) {
+        setHdResultImage(final.result_url)
+        setStageMode('hd-result')
+        showToast('Render HD selesai & tersimpan ke Riwayat!', 'success')
+      } else {
+        setStageMode('photo')
+        showToast(getErrorMessage('tryon_failed'), 'error')
+      }
+    } catch (err) {
+      setStageMode('photo')
+      showToast(getErrorMessage(err), 'error')
+    }
+  }
+
   const handleStartRenderHD = (capturedFrame?: string) => {
+    if (isApiConfigured) {
+      void renderWithApi(capturedFrame)
+      return
+    }
     setRenderSeconds(0)
     setRenderStatusText('Dalam antrean...')
     setFeedbackSent(false)
@@ -456,7 +658,20 @@ export default function TryOnPage() {
     }, 2400)
   }
 
-  const handleSendFeedback = () => {
+  const handleSendFeedback = async () => {
+    if (isApiConfigured && tryonJobId) {
+      try {
+        await api.feedback({
+          tryon_id: tryonJobId,
+          detail: ratingDetail,
+          color: ratingColor,
+          natural: ratingNatural,
+        })
+      } catch (err) {
+        showToast(getErrorMessage(err), 'error')
+        return
+      }
+    }
     setFeedbackSent(true)
     showToast(
       'Penilaian coba virtual berhasil dikirim. Terima kasih!',
@@ -549,7 +764,7 @@ export default function TryOnPage() {
 
             {showColors && (
               <div className="grid grid-cols-6 gap-2">
-                {COLOR_SWATCHES.map((swatch) => {
+                {colorSwatches.map((swatch) => {
                   const isSelected = selectedColor === swatch.hex
                   return (
                     <button
@@ -898,6 +1113,9 @@ export default function TryOnPage() {
             <button
               type="button"
               onClick={() => {
+                if (isApiConfigured && apiOutfitId && !saved) {
+                  void api.feedback({ outfit_id: apiOutfitId, chosen: true }).catch(() => undefined)
+                }
                 setSaved(!saved)
                 showToast(
                   !saved
@@ -996,7 +1214,7 @@ export default function TryOnPage() {
                     icon: <User className="w-4 h-4" />,
                   },
                   {
-                    label: 'Keserasian Gaya',
+                    label: isApiConfigured ? 'Kecocokan Undertone' : 'Keserasian Gaya',
                     value: currentLook.styleCompatibility,
                     icon: <HangerIcon className="w-4 h-4" />,
                   },
@@ -1059,8 +1277,11 @@ export default function TryOnPage() {
                 ref={recScrollRef}
                 className="flex gap-2.5 overflow-x-auto px-3 py-1 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
-                {AI_COMBO_PRESETS.map((preset, idx) => {
-                  const isActive = activeModelImage === preset.modelImage
+                {presets.map((preset, idx) => {
+                  const isActive = isApiConfigured
+                    ? activeTop?.id === preset.topId &&
+                      (activeBottom?.id ?? null) === preset.bottomId
+                    : activeModelImage === preset.modelImage
                   return (
                     <button
                       key={preset.title}

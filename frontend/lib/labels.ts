@@ -6,6 +6,7 @@ export const CATEGORIES = [
   'celana_panjang',
   'celana_pendek',
   'rok',
+  'terusan',
 ] as const
 export type Category = (typeof CATEGORIES)[number]
 
@@ -56,6 +57,7 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   celana_panjang: 'Celana Panjang',
   celana_pendek: 'Celana Pendek',
   rok: 'Rok',
+  terusan: 'Terusan / Dress',
 }
 
 export const STYLE_LABELS: Record<Style, string> = {

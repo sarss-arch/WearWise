@@ -1,18 +1,15 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Suspense } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, Trash2, Save, Sparkles, ScanSearch } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { Button, Card, ColorChip } from '@/components/ui/primitives'
 import { EmptyState, LoadingState } from '@/components/ui/states'
 import { useToast } from '@/components/ui/Toast'
-import {
-  loadClothes,
-  saveClothes,
-  isBottomCategory,
-  type ClothingItem,
-} from '@/lib/mockWardrobe'
+import { isBottomCategory, type ClothingItem } from '@/lib/mockWardrobe'
+import { fetchClothing, updateClothing, deleteClothing } from '@/lib/data'
+import { getErrorMessage } from '@/lib/errors'
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -31,7 +28,16 @@ import {
   type Neckline,
 } from '@/lib/labels'
 
+// useParams() hanya tersedia saat runtime -> bungkus Suspense agar build tidak gagal
 export default function DetailPakaianPage() {
+  return (
+    <Suspense fallback={<LoadingState title="Memuat detail pakaian..." />}>
+      <DetailPakaianContent />
+    </Suspense>
+  )
+}
+
+function DetailPakaianContent() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
   const { showToast } = useToast()
@@ -41,28 +47,31 @@ export default function DetailPakaianPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
-    const all = loadClothes()
-    const found = all.find((c) => c.id === params.id) ?? null
-    setItem(found)
-    setLoading(false)
-  }, [params.id])
+    fetchClothing(params.id)
+      .then(setItem)
+      .catch((err) => showToast(getErrorMessage(err), 'error'))
+      .finally(() => setLoading(false))
+  }, [params.id, showToast])
 
-  const handleSaveChanges = () => {
+  const handleSaveChanges = async () => {
     if (!item) return
-    const all = loadClothes()
-    const updated = all.map((c) =>
-      c.id === item.id ? { ...item, corrected: true } : c
-    )
-    saveClothes(updated)
-    showToast('Perubahan atribut pakaian disimpan.', 'success')
+    try {
+      setItem(await updateClothing(item))
+      showToast('Perubahan atribut pakaian disimpan.', 'success')
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error')
+    }
   }
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!item) return
-    const all = loadClothes().filter((c) => c.id !== item.id)
-    saveClothes(all)
-    showToast('Pakaian dihapus dari lemari.', 'info')
-    router.push('/lemari')
+    try {
+      await deleteClothing(item.id)
+      showToast('Pakaian dihapus dari lemari.', 'info')
+      router.push('/lemari')
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error')
+    }
   }
 
   const handleTryOn = () => {
@@ -267,7 +276,7 @@ export default function DetailPakaianPage() {
                 </Button>
                 <Button
                   variant="secondary"
-                  onClick={() => router.push('/rekomendasi/cek')}
+                  onClick={() => router.push('/beranda/cek')}
                 >
                   <ScanSearch className="w-4 h-4" />
                   Cek Kecocokan

@@ -1,0 +1,225 @@
+"""Try-on GPU: Stable Diffusion Inpainting + LoRA hasil latih Bryan.
+
+Dipakai oleh `python -m worker.gpu` (Google Colab T4 / GPU lain). Kontrak sama
+dengan `pasin_ml.run_tryon(person_path, garments, out_path) -> {"path", "model"}`.
+
+Cara kerja (sederhana, cukup untuk demo):
+1. MediaPipe Pose mencari bahu/pinggul/lutut/pergelangan kaki -> mask area
+   atasan atau bawahan di foto orang.
+2. Foto pakaian (tanpa latar) ditempel kasar ke area itu sebagai gambar awal,
+   supaya warna & motif pakaian asli terbawa.
+3. SD Inpainting + LoRA (atasan: modul3_vton_tryon_lora, bawahan:
+   modul3_lower_vton_lora) merapikan area mask agar menyatu dengan tubuh.
+4. Hasil ditempel kembali ke foto asli (wajah & latar tidak berubah).
+
+Batasan: bukan model try-on khusus seperti IDM-VTON, jadi detail pakaian
+(logo, tulisan, kerah persis) bisa berubah. Satu outfit +-15-40 detik di T4.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+log = logging.getLogger("wearwise.sd_lora")
+
+BASE_MODEL = os.environ.get("SD_INPAINT_MODEL", "stable-diffusion-v1-5/stable-diffusion-inpainting")
+LORA_DIR = Path(os.environ.get("LORA_DIR", "/content/lora"))
+POSE_TASK = os.environ.get("PASIN_POSE_TASK", "/content/lora/pose_landmarker_heavy.task")
+STEPS = int(os.environ.get("TRYON_STEPS", "25"))
+STRENGTH = float(os.environ.get("TRYON_STRENGTH", "0.75"))  # 0.6 = mirip foto pakaian, 0.9 = lebih bebas
+GUIDANCE = float(os.environ.get("TRYON_GUIDANCE", "7.0"))
+WORK_W = int(os.environ.get("TRYON_W", "512"))
+WORK_H = int(os.environ.get("TRYON_H", "768"))
+MODEL_NAME = "sd_lora"
+
+# adapter -> nama folder di LORA_DIR (salinan folder checkpoints/ di Drive Bryan)
+ADAPTERS = {"upper": "modul3_vton_tryon_lora", "lower": "modul3_lower_vton_lora"}
+
+CATEGORY_EN = {
+    "kaos": "t-shirt", "kemeja": "button-up shirt", "hoodie_sweater": "sweater",
+    "jaket_outer": "jacket", "celana_panjang": "long trousers", "celana_pendek": "shorts",
+    "rok": "skirt", "terusan": "dress",
+}
+PATTERN_EN = {"polos": "plain", "garis": "striped", "kotak": "plaid"}
+BOTTOMS = {"celana_panjang", "celana_pendek", "rok"}
+
+
+# ------------------------------------------------------------------ model
+@lru_cache(maxsize=1)
+def _pipe():
+    import torch
+    from diffusers import StableDiffusionInpaintPipeline
+    from peft import LoraConfig, set_peft_model_state_dict
+    from safetensors.torch import load_file
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    dtype = torch.float16 if device == "cuda" else torch.float32
+    log.info("memuat %s di %s ...", BASE_MODEL, device)
+    # Repo hanya menyediakan bobot fp16 (+-2 GB); di CPU otomatis diubah ke fp32
+    pipe = StableDiffusionInpaintPipeline.from_pretrained(
+        BASE_MODEL, variant="fp16", torch_dtype=dtype,
+        safety_checker=None, requires_safety_checker=False,
+    ).to(device)
+    pipe.set_progress_bar_config(disable=True)
+
+    loaded = []
+    for name, folder in ADAPTERS.items():
+        path = LORA_DIR / folder
+        if not (path / "adapter_model.safetensors").exists():
+            log.warning("LoRA %s tidak ada di %s, dilewati", name, path)
+            continue
+        cfg = LoraConfig.from_pretrained(str(path))
+        pipe.unet.add_adapter(cfg, adapter_name=name)
+        state = load_file(str(path / "adapter_model.safetensors"))
+        state = {k.removeprefix("base_model.model."): v for k, v in state.items()}
+        res = set_peft_model_state_dict(pipe.unet, state, adapter_name=name)
+        bad = getattr(res, "unexpected_keys", None) or []
+        if bad:
+            log.warning("LoRA %s: %d kunci tidak cocok (contoh %s)", name, len(bad), bad[:2])
+        loaded.append(name)
+    log.info("LoRA aktif: %s", loaded or "tidak ada (pakai model dasar)")
+    pipe._wearwise_adapters = loaded  # type: ignore[attr-defined]
+    return pipe
+
+
+def warmup() -> None:
+    """Muat model sebelum worker mulai mengambil job (agar job pertama tidak lambat)."""
+    _pipe()
+    _pose()
+
+
+# ------------------------------------------------------------------ pose & mask
+@lru_cache(maxsize=1)
+def _pose():
+    try:
+        from mediapipe.tasks import python as mp_python
+        from mediapipe.tasks.python import vision as mp_vision
+    except ImportError:
+        return None
+    if not Path(POSE_TASK).exists():
+        log.warning("pose_landmarker tidak ada di %s; pakai proporsi tubuh standar", POSE_TASK)
+        return None
+    return mp_vision.PoseLandmarker.create_from_options(
+        mp_vision.PoseLandmarkerOptions(
+            base_options=mp_python.BaseOptions(model_asset_path=POSE_TASK),
+            output_segmentation_masks=True,
+        )
+    )
+
+
+def _detect(img: Image.Image) -> tuple[dict[str, tuple[float, float]] | None, Image.Image | None]:
+    """Titik tubuh penting + siluet orang (mask L) dari MediaPipe Pose."""
+    lm = _pose()
+    if lm is None:
+        return None, None
+    import mediapipe as mp
+
+    res = lm.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(np.asarray(img.convert("RGB")))))
+    if not res.pose_landmarks:
+        return None, None
+    p = res.pose_landmarks[0]
+    W, H = img.size
+    idx = {"sl": 11, "sr": 12, "el": 13, "er": 14, "hl": 23, "hr": 24, "kl": 25, "kr": 26, "al": 27, "ar": 28}
+    pts = {k: (p[i].x * W, p[i].y * H) for k, i in idx.items()}
+    sil = None
+    if res.segmentation_masks:
+        arr = res.segmentation_masks[0].numpy_view()
+        sil = Image.fromarray((np.squeeze(arr) > 0.5).astype(np.uint8) * 255, "L").resize((W, H))
+    return pts, sil
+
+
+def _landmarks(img: Image.Image) -> dict[str, tuple[float, float]] | None:
+    return _detect(img)[0]
+
+
+def _region(img: Image.Image, slot: str) -> tuple[Image.Image, tuple[int, int, int, int]]:
+    """Mask putih = area yang diganti. Kembalikan (mask, kotak area)."""
+    W, H = img.size
+    pts, sil = _detect(img)
+    if pts is None:  # proporsi standar foto seluruh badan
+        pts = {"sl": (0.36 * W, 0.22 * H), "sr": (0.64 * W, 0.22 * H), "el": (0.3 * W, 0.38 * H),
+               "er": (0.7 * W, 0.38 * H), "hl": (0.4 * W, 0.52 * H), "hr": (0.6 * W, 0.52 * H),
+               "kl": (0.41 * W, 0.72 * H), "kr": (0.59 * W, 0.72 * H), "al": (0.42 * W, 0.92 * H),
+               "ar": (0.58 * W, 0.92 * H)}
+    sh_w = abs(pts["sl"][0] - pts["sr"][0])
+    pad = 0.18 * sh_w
+    xs = lambda *k: [pts[i][0] for i in k]  # noqa: E731
+    ys = lambda *k: [pts[i][1] for i in k]  # noqa: E731
+    if slot == "upper":
+        x0, x1 = min(xs("sl", "sr", "el", "er")) - pad, max(xs("sl", "sr", "el", "er")) + pad
+        y0, y1 = min(ys("sl", "sr")) - 0.25 * pad, max(ys("hl", "hr")) + 0.6 * pad
+    elif slot == "lower":
+        x0, x1 = min(xs("hl", "hr", "al", "ar")) - 1.8 * pad, max(xs("hl", "hr", "al", "ar")) + 1.8 * pad
+        y0, y1 = min(ys("hl", "hr")) - 0.4 * pad, max(ys("al", "ar")) + 0.2 * pad
+    else:  # terusan
+        x0, x1 = min(xs("sl", "sr", "el", "er", "kl", "kr")) - pad, max(xs("sl", "sr", "el", "er", "kl", "kr")) + pad
+        y0, y1 = min(ys("sl", "sr")) - 0.25 * pad, max(ys("kl", "kr")) + 0.8 * pad
+    box = (max(0, int(x0)), max(0, int(y0)), min(W, int(x1)), min(H, int(y1)))
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(box, radius=int(0.15 * sh_w) or 4, fill=255)
+    if sil is not None:
+        # Hanya area tubuh (diperlebar sedikit untuk lengan baju/celana longgar) agar latar tidak dilukis ulang
+        grow = max(3, int(0.12 * sh_w)) | 1  # ukuran filter harus ganjil
+        body = sil.filter(ImageFilter.MaxFilter(grow))
+        mask = Image.fromarray(np.minimum(np.asarray(mask), np.asarray(body)))
+    return mask, box
+
+
+# ------------------------------------------------------------------ inference
+def _prompt(g: dict) -> str:
+    color = (g.get("colors") or [{}])[0].get("name") or ""
+    pattern = PATTERN_EN.get(g.get("pattern") or "", "")
+    item = CATEGORY_EN.get(g["category"], "clothes")
+    return f"a person wearing a {color} {pattern} {item}, fashion photo, realistic fabric, natural light".replace("  ", " ")
+
+
+def _paste_garment(base: Image.Image, garment_path: str, box: tuple[int, int, int, int]) -> Image.Image:
+    cloth = Image.open(garment_path).convert("RGBA")
+    bbox = cloth.getchannel("A").getbbox() or (0, 0, cloth.width, cloth.height)
+    cloth = cloth.crop(bbox)
+    bw, bh = box[2] - box[0], box[3] - box[1]
+    cloth = cloth.resize((max(1, bw), max(1, bh)))
+    out = base.convert("RGBA")
+    out.alpha_composite(cloth, (box[0], box[1]))
+    return out.convert("RGB")
+
+
+def _one_pass(pipe, person: Image.Image, g: dict, slot: str, seed: int) -> Image.Image:
+    import torch
+
+    mask, box = _region(person, slot)
+    init = _paste_garment(person, g["path"], box)
+    adapter = "lower" if slot == "lower" else "upper"
+    if adapter in getattr(pipe, "_wearwise_adapters", []):
+        pipe.unet.set_adapter(adapter)
+    gen = torch.Generator(device=pipe.device).manual_seed(seed)
+    out = pipe(
+        prompt=_prompt(g),
+        negative_prompt="deformed, extra limbs, blurry, low quality, text, watermark, naked",
+        image=init.resize((WORK_W, WORK_H)),
+        mask_image=mask.resize((WORK_W, WORK_H)),
+        height=WORK_H, width=WORK_W,
+        num_inference_steps=STEPS, strength=STRENGTH, guidance_scale=GUIDANCE,
+        generator=gen,
+    ).images[0].resize(person.size, Image.LANCZOS)
+    # Tempel hanya area mask (tepi dihaluskan) supaya wajah & latar asli tetap utuh
+    soft = mask.filter(ImageFilter.GaussianBlur(max(2, person.width // 80)))
+    return Image.composite(out, person, soft)
+
+
+def run_tryon(person_path: str | Path, garments: list[dict], out_path: str | Path) -> dict:
+    pipe = _pipe()
+    person = Image.open(person_path).convert("RGB")
+    # Bawahan dulu, lalu atasan (atasan biasanya menutupi pinggang celana)
+    order = sorted(garments, key=lambda g: 0 if g["category"] in BOTTOMS else 1)
+    for i, g in enumerate(order):
+        slot = "lower" if g["category"] in BOTTOMS else ("full" if g["category"] == "terusan" else "upper")
+        person = _one_pass(pipe, person, g, slot, seed=42 + i)
+    person.save(out_path, "JPEG", quality=92)
+    return {"path": str(out_path), "model": MODEL_NAME}

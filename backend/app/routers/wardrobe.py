@@ -16,7 +16,7 @@ from ..store import Store
 router = APIRouter(tags=["lemari"])
 
 
-async def _scan_and_save(img, user_id: str, source: str, store: Store) -> dict:
+async def _scan_and_save(img, user_id: str, source: str, store: Store, name: Optional[str] = None) -> dict:
     res = scan_garment(img)
     if res["confidence"].get("category", 1) < labels.NOT_CLOTHING_THRESHOLD:
         raise ApiError("not_clothing", 422)
@@ -28,6 +28,7 @@ async def _scan_and_save(img, user_id: str, source: str, store: Store) -> dict:
         store.upload(no_bg_path, *encode(res["image_no_bg"], "PNG"))
     row = store.insert("clothes", {
         "user_id": user_id,
+        "name": (name or "").strip()[:80] or None,
         "source": source,
         "category": res["category"],
         "category_top3": res["category_top3"],
@@ -51,12 +52,13 @@ async def _scan_and_save(img, user_id: str, source: str, store: Store) -> dict:
 async def scan(
     image: UploadFile = File(..., description="Foto satu pakaian"),
     source: Literal["wardrobe", "ecommerce"] = Form("wardrobe"),
+    name: Optional[str] = Form(None, max_length=80, description="Nama pakaian (opsional)"),
     user: CurrentUser = Depends(get_user),
     store: Store = Depends(get_store),
 ):
     """Unggah foto pakaian -> hapus latar, kategori, atribut, warna. Disimpan ke lemari."""
     img, _, _ = await read_image(image)
-    return await _scan_and_save(img, user.id, source, store)
+    return await _scan_and_save(img, user.id, source, store, name)
 
 
 @router.post("/product/import", response_model=Clothing,
@@ -67,6 +69,7 @@ async def import_product(
     crop_y: Optional[float] = Form(None, ge=0, le=1),
     crop_w: Optional[float] = Form(None, gt=0, le=1),
     crop_h: Optional[float] = Form(None, gt=0, le=1),
+    name: Optional[str] = Form(None, max_length=80, description="Nama pakaian (opsional)"),
     user: CurrentUser = Depends(get_user),
     store: Store = Depends(get_store),
 ):
@@ -78,7 +81,7 @@ async def import_product(
         if box[2] - box[0] < 32 or box[3] - box[1] < 32:
             raise ApiError("invalid_request", 422, "Kotak potong terlalu kecil.")
         img = img.crop(box)
-    return await _scan_and_save(img, user.id, "ecommerce", store)
+    return await _scan_and_save(img, user.id, "ecommerce", store, name)
 
 
 @router.get("/wardrobe", response_model=list[Clothing])
@@ -112,7 +115,9 @@ def correct_item(item_id: str, patch: ClothingPatch, user: CurrentUser = Depends
     if labels.garment_slot(category) == "bottom":
         changes["neckline"] = None
     old_slot = labels.garment_slot(item["category"])
-    rows = store.update("clothes", {"id": item_id, "user_id": user.id}, {**changes, "corrected": True})
+    attrs_changed = any(k != "name" for k in changes)  # ganti nama saja bukan koreksi AI
+    rows = store.update("clothes", {"id": item_id, "user_id": user.id},
+                        {**changes, "corrected": item.get("corrected", False) or attrs_changed})
     if labels.garment_slot(category) != old_slot:  # skor lama tidak berlaku lagi
         store.delete("outfits", {"user_id": user.id, "top_id": item_id})
         store.delete("outfits", {"user_id": user.id, "bottom_id": item_id})

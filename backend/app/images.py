@@ -29,6 +29,13 @@ async def read_image(upload: UploadFile) -> tuple[Image.Image, bytes, str]:
     if fmt not in _ALLOWED:
         raise ApiError("unsupported_format", 415)
     img = ImageOps.exif_transpose(img)  # foto HP sering terbalik tanpa ini
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        # PNG transparan: tempel di latar terang. Area transparan yang jadi hitam
+        # membuat model bentuk tubuh & warna salah baca.
+        rgba = img.convert("RGBA")
+        flat = Image.new("RGB", rgba.size, (240, 238, 240))
+        flat.paste(rgba, mask=rgba.getchannel("A"))
+        img = flat
     return img, data, _ALLOWED[fmt]
 
 

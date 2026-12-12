@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Mail, KeyRound, Eye, EyeOff, AlertCircle } from 'lucide-react'
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { getErrorMessage } from '@/lib/errors'
+import { api, isApiConfigured } from '@/lib/api'
 import { useToast } from '@/components/ui/Toast'
 
 export default function MasukPage() {
@@ -35,16 +36,25 @@ export default function MasukPage() {
           setLoading(false)
           return
         }
-      } else {
-        // Mode demo lokal sebelum kunci Supabase dipasang
-        localStorage.setItem(
-          'wearwise_user',
-          JSON.stringify({ email: email.trim(), name: email.split('@')[0] })
-        )
       }
+      // Disimpan di kedua mode: nama tampil di menu & token dev untuk backend memory
+      localStorage.setItem(
+        'wearwise_user',
+        JSON.stringify({ email: email.trim(), name: email.split('@')[0] })
+      )
 
       showToast('Berhasil masuk ke WearWise!', 'success')
-      const hasConsent = Boolean(localStorage.getItem('wearwise_consent'))
+      let hasConsent = Boolean(localStorage.getItem('wearwise_consent'))
+      if (isApiConfigured) {
+        // Persetujuan tersimpan di server (GET /consent); 404 = belum pernah setuju
+        hasConsent = await api
+          .getConsent()
+          .then((c) => {
+            localStorage.setItem('wearwise_consent', JSON.stringify(c))
+            return c.body_photo && c.face_photo
+          })
+          .catch(() => false)
+      }
       router.push(hasConsent ? '/lemari' : '/persetujuan')
     } catch (err) {
       setErrorMsg(getErrorMessage(err))

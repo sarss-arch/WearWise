@@ -21,6 +21,9 @@ import {
   type TryonHistoryItem,
 } from '@/lib/mockWardrobe'
 import type { TryonStatus } from '@/lib/labels'
+import { api, isApiConfigured } from '@/lib/api'
+import { fetchTryonHistory } from '@/lib/data'
+import { getErrorMessage } from '@/lib/errors'
 
 function StatusBadge({ status }: { status: TryonStatus }) {
   if (status === 'done') {
@@ -55,25 +58,61 @@ export default function RiwayatPage() {
   const [history, setHistory] = useState<TryonHistoryItem[]>([])
 
   useEffect(() => {
-    setHistory(loadTryonHistory())
-    setLoading(false)
-  }, [])
+    if (!isApiConfigured) {
+      setHistory(loadTryonHistory())
+      setLoading(false)
+      return
+    }
+    let stop = false
+    const load = () =>
+      fetchTryonHistory()
+        .then((items) => {
+          if (stop) return
+          setHistory(items)
+          // Muat ulang tiap 5 detik selama masih ada yang antre/diproses
+          if (items.some((i) => i.status === 'queued' || i.status === 'running')) {
+            setTimeout(load, 5000)
+          }
+        })
+        .catch((err) => showToast(getErrorMessage(err), 'error'))
+        .finally(() => setLoading(false))
+    load()
+    return () => {
+      stop = true
+    }
+  }, [showToast])
 
-  const handleDeleteHistory = (id: string) => {
+  const handleDeleteHistory = async (id: string) => {
+    if (isApiConfigured) {
+      try {
+        await api.deleteTryon(id)
+      } catch (err) {
+        showToast(getErrorMessage(err), 'error')
+        return
+      }
+    }
     const updated = history.filter((item) => item.id !== id)
     setHistory(updated)
-    saveTryonHistory(updated)
+    if (!isApiConfigured) saveTryonHistory(updated)
     showToast('Riwayat try-on dihapus.', 'info')
   }
 
-  const handleRateItem = (id: string, stars: number) => {
+  const handleRateItem = async (id: string, stars: number) => {
+    if (isApiConfigured) {
+      try {
+        await api.feedback({ tryon_id: id, detail: stars, color: stars, natural: stars })
+      } catch (err) {
+        showToast(getErrorMessage(err), 'error')
+        return
+      }
+    }
     const updated = history.map((item) =>
       item.id === id
         ? { ...item, rating: { detail: stars, color: stars, natural: stars } }
         : item
     )
     setHistory(updated)
-    saveTryonHistory(updated)
+    if (!isApiConfigured) saveTryonHistory(updated)
     showToast(`Penilaian ${stars}/5 tersimpan. Terima kasih!`, 'success')
   }
 

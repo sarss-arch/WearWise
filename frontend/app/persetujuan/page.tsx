@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { ShieldCheck, Check, Lock, Trash2 } from 'lucide-react'
 import { Button, Card } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/Toast'
+import { api, isApiConfigured } from '@/lib/api'
+import { getErrorMessage } from '@/lib/errors'
 
 export default function PersetujuanPage() {
   const router = useRouter()
@@ -29,7 +31,15 @@ export default function PersetujuanPage() {
       updated_at: new Date().toISOString(),
     }
 
-    // Siap dihubungkan ke POST /api/v1/consent
+    if (isApiConfigured) {
+      try {
+        await api.giveConsent({ body_photo: bodyPhoto, face_photo: facePhoto, research })
+      } catch (err) {
+        showToast(getErrorMessage(err), 'error')
+        setSaving(false)
+        return
+      }
+    }
     localStorage.setItem('wearwise_consent', JSON.stringify(payload))
     showToast('Persetujuan data tersimpan.', 'success')
     setSaving(false)

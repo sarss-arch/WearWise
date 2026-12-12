@@ -30,7 +30,11 @@ _COLOR_NAMES = {
     "#7f1d1d": "marun", "#f472b6": "pink", "#f97316": "oranye", "#facc15": "kuning",
     "#16a34a": "hijau", "#3f6212": "hijau army", "#14b8a6": "tosca", "#7c3aed": "ungu",
     "#a16207": "cokelat", "#d6c3a5": "krem", "#f5f5dc": "beige",
+    # nada umum pakaian (denim, dongker, abu tua) agar biru gelap tidak terbaca hijau army
+    "#3b5b7d": "biru denim", "#1f2a44": "biru dongker", "#6b7f99": "biru keabuan",
+    "#4b5563": "abu tua", "#5c4033": "cokelat tua",
 }
+_NEUTRALS = ["#000000", "#ffffff", "#808080", "#c0c0c0", "#4b5563"]
 
 
 def _seed(image: Image.Image, salt: str) -> int:
@@ -47,10 +51,17 @@ def _hex(rgb: tuple[int, int, int]) -> str:
 
 
 def _color_name(rgb: tuple[int, int, int]) -> str:
-    def dist(h: str) -> int:
+    def dist(h: str) -> float:
+        # "redmean": jarak RGB berbobot yang lebih mirip persepsi mata
         r, g, b = int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
-        return (r - rgb[0]) ** 2 + (g - rgb[1]) ** 2 + (b - rgb[2]) ** 2
-    return _COLOR_NAMES[min(_COLOR_NAMES, key=dist)]
+        rm = (r + rgb[0]) / 2
+        dr, dg, db = r - rgb[0], g - rgb[1], b - rgb[2]
+        return (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db
+    hi, lo = max(rgb), min(rgb)
+    saturation = (hi - lo) / hi if hi else 0.0
+    # Warna hampir netral (abu/hitam/putih) jangan dipaksa jadi biru/hijau
+    pool = _NEUTRALS if saturation < 0.15 else _COLOR_NAMES
+    return _COLOR_NAMES[min(pool, key=dist)]
 
 
 def _foreground_mask(image: Image.Image) -> Image.Image:

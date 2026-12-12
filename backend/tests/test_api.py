@@ -60,7 +60,9 @@ def test_body_analyze_and_profile(client, store):
     p = _profile(client)
     assert p["body_shape"] in labels.BODY_SHAPE
     assert p["undertone"] in labels.UNDERTONE
-    assert p["body_photo_url"].startswith("memory://")
+    assert "/dev-files/" in p["body_photo_url"]
+    path = p["body_photo_url"].split("/dev-files/", 1)[1]
+    assert client.get(f"/dev-files/{path}").headers["content-type"] == "image/jpeg"
     assert client.get(f"{API}/body/profile", headers=auth()).json()["id"] == p["id"]
 
 
@@ -280,3 +282,12 @@ def test_delete_me_removes_everything(client, store):
 def _uid(name):
     import uuid
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"dev-{name}"))
+
+
+def test_clothing_name_and_rename_not_marked_corrected(client):
+    item = client.post(f"{API}/wardrobe/scan", files=files(image=png()), data={"name": "Kemeja Kantor"},
+                       headers=auth()).json()
+    assert item["name"] == "Kemeja Kantor"
+    r = client.patch(f"{API}/wardrobe/{item['id']}", json={"name": "Kemeja Biru"}, headers=auth())
+    assert r.status_code == 200 and r.json()["name"] == "Kemeja Biru"
+    assert r.json()["corrected"] is False

@@ -6,7 +6,14 @@ import { Scan, User, Check, Camera, Info, X } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { ConfidenceBadge, ColorChip } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/Toast'
-import { UNDERTONE_INFO, type Undertone } from '@/lib/labels'
+import {
+  UNDERTONE_INFO,
+  BODY_SHAPE_INFO,
+  type Undertone,
+  type BodyShape,
+} from '@/lib/labels'
+import { api, isApiConfigured } from '@/lib/api'
+import { getErrorMessage } from '@/lib/errors'
 
 const SKIN_TONES = [
   { name: 'Cerah', hex: '#F3D3BC' },
@@ -78,6 +85,8 @@ export default function ProfilPage() {
   const [hips, setHips] = useState('94')
 
   const [undertone, setUndertone] = useState<Undertone>('warm')
+  // Bentuk tubuh hasil model AI (backend); jika ada, mengalahkan hitungan manual
+  const [apiBodyShape, setApiBodyShape] = useState<BodyShape | null>(null)
   const [skinTone, setSkinTone] = useState(SKIN_TONES[1].hex)
   const [selectedStyles, setSelectedStyles] = useState<string[]>([
     'Kasual',
@@ -91,7 +100,59 @@ export default function ProfilPage() {
   const [matchAlerts, setMatchAlerts] = useState(true)
   const [sharePublicly, setSharePublicly] = useState(false)
 
+  // Mode API: isi profil dari GET /body/profile + data akun
   useEffect(() => {
+    if (!isApiConfigured) return
+    try {
+      const u = JSON.parse(localStorage.getItem('wearwise_user') ?? '{}') as {
+        email?: string
+        name?: string
+      }
+      if (u.email) {
+        setEmail(u.email)
+        setUsername(u.email.split('@')[0])
+        setFullName(u.name ?? u.email.split('@')[0])
+      }
+    } catch {
+      // abaikan
+    }
+    api
+      .getProfile()
+      .then((p) => {
+        const m = p.measurements ?? {}
+        setHeight(String(p.height_cm))
+        setShoulder(m.shoulder_cm ? String(Math.round(m.shoulder_cm)) : '')
+        setWaist(m.waist_cm ? String(Math.round(m.waist_cm)) : '')
+        setHips(m.hip_cm ? String(Math.round(m.hip_cm)) : '')
+        setBust(m.bust_cm ? String(Math.round(m.bust_cm)) : '')
+        setBodyConf(p.body_conf)
+        setUndertoneConf(p.undertone_conf)
+        setUndertone(p.undertone)
+        setApiBodyShape(p.body_shape)
+        if (p.body_photo_url) {
+          setAvatarUrl(p.body_photo_url)
+          setAvatarError(false)
+        }
+        setLastScan(
+          new Date(p.updated_at ?? p.created_at).toLocaleDateString('id-ID', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          })
+        )
+      })
+      .catch((err) => {
+        if ((err as { code?: string }).code === 'not_found') {
+          setLastScan('belum ada pindai')
+          setApiBodyShape(null)
+          return
+        }
+        showToast(getErrorMessage(err), 'error')
+      })
+  }, [showToast])
+
+  useEffect(() => {
+    if (isApiConfigured) return
     try {
       const raw = localStorage.getItem('wearwise_body_profile')
       if (raw) {
@@ -117,6 +178,10 @@ export default function ProfilPage() {
   }, [])
 
   const bodyShapeInfo = useMemo(() => {
+    if (apiBodyShape) {
+      const info = BODY_SHAPE_INFO[apiBodyShape]
+      return { name: info.label, tip: `${info.description} ${info.tips[0] ?? ''}` }
+    }
     const b = Number(bust)
     const w = Number(waist)
     const h = Number(hips)
@@ -149,7 +214,7 @@ export default function ProfilPage() {
       name: 'Rectangle',
       tip: 'Proporsi bahu, pinggang, dan pinggul sejajar. Tambahkan layering atau sabuk untuk memberi dimensi.',
     }
-  }, [bust, waist, hips])
+  }, [bust, waist, hips, apiBodyShape])
 
   const completeness = useMemo(() => {
     const fields = [
@@ -180,6 +245,11 @@ export default function ProfilPage() {
   ])
 
   const handleRescanFile = (e: ChangeEvent<HTMLInputElement>) => {
+    if (isApiConfigured) {
+      // Pindai ulang memakai alur lengkap (tinggi + foto badan + foto wajah)
+      router.push('/profil/foto')
+      return
+    }
     const file = e.target.files?.[0]
     if (!file) return
     setAvatarUrl(URL.createObjectURL(file))
@@ -200,7 +270,18 @@ export default function ProfilPage() {
     )
   }
 
-  const handleDeleteBodyData = () => {
+  const handleDeleteBodyData = async () => {
+    if (isApiConfigured) {
+      try {
+        await api.deleteProfile()
+      } catch (err) {
+        if ((err as { code?: string }).code !== 'not_found') {
+          showToast(getErrorMessage(err), 'error')
+          return
+        }
+      }
+      setApiBodyShape(null)
+    }
     setHeight('')
     setShoulder('')
     setBust('')
@@ -256,7 +337,11 @@ export default function ProfilPage() {
               </button>
               <button
                 type="button"
-                onClick={() => scanInputRef.current?.click()}
+                onClick={() =>
+                  isApiConfigured
+                    ? router.push('/profil/foto')
+                    : scanInputRef.current?.click()
+                }
                 className="w-full py-1.5 px-3 rounded-full bg-white/75 hover:bg-white text-[#5B2E53] text-xs font-sans flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Camera className="w-3.5 h-3.5" />

@@ -14,7 +14,9 @@ import {
 } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { EmptyState, LoadingState } from '@/components/ui/states'
-import { loadClothes, type ClothingItem } from '@/lib/mockWardrobe'
+import { type ClothingItem } from '@/lib/mockWardrobe'
+import { fetchClothes } from '@/lib/data'
+import { getErrorMessage } from '@/lib/errors'
 import {
   CATEGORY_LABELS,
   STYLE_LABELS,
@@ -65,12 +67,16 @@ export default function LemariPage() {
   const [showColorBox, setShowColorBox] = useState(true)
   const [sortBy, setSortBy] = useState<SortOption>('newest')
   const [search, setSearch] = useState('')
-  const [favorites, setFavorites] = useState<string[]>(['cl-1'])
+  const [favorites, setFavorites] = useState<string[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
+  const [loadError, setLoadError] = useState<string | null>(null)
+
   useEffect(() => {
-    setItems(loadClothes())
-    setLoading(false)
+    fetchClothes()
+      .then(setItems)
+      .catch((err) => setLoadError(getErrorMessage(err)))
+      .finally(() => setLoading(false))
   }, [])
 
   const filteredItems = useMemo(() => {
@@ -96,6 +102,17 @@ export default function LemariPage() {
       return bFav - aFav
     })
   }, [items, styleFilter, sourceFilter, selectedColor, search, sortBy, favorites])
+
+  // Pilihan warna diambil dari warna dominan pakaian yang ada di lemari
+  const colorFilters = useMemo(() => {
+    const seen = new Map<string, { name: string; hex: string }>()
+    for (const item of items) {
+      const c = item.colors[0]
+      if (c && !seen.has(c.hex) && ![...seen.values()].some((v) => v.name === c.name))
+        seen.set(c.hex, { name: c.name, hex: c.hex })
+    }
+    return seen.size ? [...seen.values()].slice(0, 12) : COLOR_FILTERS
+  }, [items])
 
   const selectedItem =
     selectedId !== null
@@ -162,6 +179,13 @@ export default function LemariPage() {
       <div className="max-w-[1440px] w-full mx-auto px-5 sm:px-8 pt-6 pb-14">
         {loading ? (
           <LoadingState title="Memuat lemari pakaianmu..." />
+        ) : loadError ? (
+          <EmptyState
+            title="Lemari gagal dimuat"
+            description={loadError}
+            actionLabel="Coba Lagi"
+            onAction={() => window.location.reload()}
+          />
         ) : items.length === 0 ? (
           <EmptyState
             title="Lemari masih kosong"
@@ -296,7 +320,7 @@ export default function LemariPage() {
 
                 {showColorBox && (
                   <div className="grid grid-cols-5 gap-2">
-                    {COLOR_FILTERS.map((c) => {
+                    {colorFilters.map((c) => {
                       const active = selectedColor === c.hex
                       return (
                         <button

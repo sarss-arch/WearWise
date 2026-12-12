@@ -17,11 +17,49 @@ import {
 import { AppShell } from '@/components/AppShell'
 import { useToast } from '@/components/ui/Toast'
 import {
-  loadClothes,
   saveClothes,
+  isBottomCategory,
   type ClothingItem,
 } from '@/lib/mockWardrobe'
-import { ERROR_MESSAGES } from '@/lib/errors'
+import { ERROR_MESSAGES, getErrorMessage } from '@/lib/errors'
+import { api, isApiConfigured, type ApiClothing, type ApiOutfit } from '@/lib/api'
+import { fetchClothes, defaultClothingName, toClothingItem } from '@/lib/data'
+import {
+  CATEGORY_LABELS,
+  PATTERN_LABELS,
+  SILHOUETTE_LABELS,
+  STYLE_LABELS,
+} from '@/lib/labels'
+
+const pct = (s: number) => Math.round(s <= 1 ? s * 100 : s)
+
+/** Hasil backend (produk + pasangan terbaik) -> kartu analisis di halaman ini. */
+function toAnalysis(product: ApiClothing, best: ApiOutfit, previewUrl: string): ProductAnalysis {
+  const score = pct(best.score)
+  const partner = best.top.id === product.id ? best.bottom : best.top
+  const partnerName = partner ? partner.name?.trim() || defaultClothingName(partner) : null
+  return {
+    id: 0,
+    name: product.name?.trim() || defaultClothingName(product),
+    colorHex: product.colors[0]?.hex ?? '#DFCEBC',
+    colorName: product.colors[0]?.name ?? '-',
+    image: product.image_no_bg_url ?? product.image_url ?? previewUrl,
+    attributes: [
+      CATEGORY_LABELS[product.category],
+      STYLE_LABELS[product.style],
+      PATTERN_LABELS[product.pattern],
+      SILHOUETTE_LABELS[product.silhouette],
+    ],
+    score,
+    matchLabel: score >= 85 ? 'Sangat Cocok' : score >= 70 ? 'Cocok' : score >= 55 ? 'Cukup Cocok' : 'Kurang Cocok',
+    reason:
+      best.reasons.join(' ') +
+      (partnerName ? ` Paling serasi dipadukan dengan ${partnerName} dari lemarimu.` : ''),
+    colorHarmony: pct(best.components.color),
+    bodyShape: pct(best.components.body),
+    styleCompatibility: pct(best.components.undertone),
+  }
+}
 
 type InputMode = 'screenshot' | 'link'
 
@@ -123,12 +161,63 @@ export default function CekProdukPage() {
   const [analysisIndex, setAnalysisIndex] = useState(0)
   const [saved, setSaved] = useState(false)
   const [wardrobeItems, setWardrobeItems] = useState<ClothingItem[]>([])
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null)
+  const [apiAnalysis, setApiAnalysis] = useState<ProductAnalysis | null>(null)
+  const [apiProductId, setApiProductId] = useState<string | null>(null)
 
   useEffect(() => {
-    setWardrobeItems(loadClothes())
+    fetchClothes()
+      .then(setWardrobeItems)
+      .catch(() => setWardrobeItems([]))
   }, [])
 
-  const analysis = SAMPLE_ANALYSES[analysisIndex]
+  const analysis = apiAnalysis ?? SAMPLE_ANALYSES[analysisIndex]
+
+  /** Mode API: impor produk (AI scan) lalu cari pasangan terbaik di lemari. */
+  const analyzeWithApi = async () => {
+    if (!uploadedFile) {
+      showToast('Unggah tangkapan layar produk dulu (impor dari tautan belum tersedia).', 'error')
+      return
+    }
+    setIsAnalyzing(true)
+    setSaved(false)
+    try {
+      const product = await api.scanClothing(uploadedFile, 'ecommerce')
+      setApiProductId(product.id)
+      const all = await api.listClothes()
+      const slot = product.category === 'terusan' ? 'one' : isBottomCategory(product.category) ? 'bottom' : 'top'
+      const partners = all.filter((c) =>
+        c.id !== product.id &&
+        (slot === 'top' ? isBottomCategory(c.category) : slot === 'bottom' ? !isBottomCategory(c.category) && c.category !== 'terusan' : false)
+      )
+      let best: ApiOutfit
+      if (slot === 'one') {
+        best = await api.score(product.id, null)
+      } else if (partners.length === 0) {
+        showToast(
+          slot === 'top'
+            ? 'Produk tersimpan. Tambahkan minimal 1 bawahan ke lemari agar bisa dinilai kecocokannya.'
+            : 'Produk tersimpan. Tambahkan minimal 1 atasan ke lemari agar bisa dinilai kecocokannya.',
+          'info'
+        )
+        return
+      } else {
+        const scored = await Promise.all(
+          partners.slice(0, 8).map((p) =>
+            slot === 'top' ? api.score(product.id, p.id) : api.score(p.id, product.id)
+          )
+        )
+        best = scored.sort((a, b) => b.score - a.score)[0]
+      }
+      setApiAnalysis(toAnalysis(product, best, uploadedPreview ?? ''))
+      setWardrobeItems(all.filter((c) => c.id !== product.id).map(toClothingItem))
+      showToast('Analisis kecocokan produk selesai!', 'success')
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error')
+    } finally {
+      setIsAnalyzing(false)
+    }
+  }
 
   const processFile = (file: File) => {
     if (!ALLOWED_TYPES.includes(file.type)) {
@@ -140,6 +229,7 @@ export default function CekProdukPage() {
       return
     }
     setUploadedPreview(URL.createObjectURL(file))
+    setUploadedFile(file)
     setUploadedFileName(file.name)
     setSaved(false)
   }
@@ -157,6 +247,10 @@ export default function CekProdukPage() {
   }
 
   const handleAnalyze = () => {
+    if (isApiConfigured) {
+      void analyzeWithApi()
+      return
+    }
     if (mode === 'link' && productLink.trim()) {
       const trimmed = productLink.trim()
       if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
@@ -174,8 +268,23 @@ export default function CekProdukPage() {
     }, 650)
   }
 
-  const handleSaveToWardrobe = () => {
+  const handleSaveToWardrobe = async () => {
     if (saved) return
+    if (isApiConfigured) {
+      if (!apiProductId) {
+        showToast('Analisis produk dulu sebelum menyimpan.', 'error')
+        return
+      }
+      // Produk sudah tersimpan saat impor; di sini hanya memberi nama yang rapi
+      try {
+        await api.updateClothing(apiProductId, { name: analysis.name })
+        setSaved(true)
+        showToast('Produk disimpan ke Lemari Saya!', 'success')
+      } catch (err) {
+        showToast(getErrorMessage(err), 'error')
+      }
+      return
+    }
     const newItem: ClothingItem = {
       id: `cl-${Date.now()}`,
       name: analysis.name,
@@ -371,7 +480,7 @@ export default function CekProdukPage() {
               type="button"
               onClick={() =>
                 handleGoTryOn({
-                  id: analysis.id,
+                  id: apiProductId ?? analysis.id,
                   name: analysis.name,
                   color: analysis.colorHex,
                   image: uploadedPreview ?? analysis.image,
@@ -475,7 +584,7 @@ export default function CekProdukPage() {
                       icon: <User className="w-3.5 h-3.5 text-[#78446F]" />,
                     },
                     {
-                      label: 'Keserasian Gaya',
+                      label: isApiConfigured ? 'Undertone Kulit' : 'Keserasian Gaya',
                       value: analysis.styleCompatibility,
                       icon: (
                         <HangerIcon className="w-3.5 h-3.5 text-[#78446F]" />
