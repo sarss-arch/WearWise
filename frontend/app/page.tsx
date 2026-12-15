@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   ShieldCheck,
@@ -34,6 +34,15 @@ const STEPS = [
 
 export default function BerandaPage() {
   const [logoError, setLogoError] = useState(false)
+
+  // Link email Supabase (lupa kata sandi) bisa jatuh ke halaman ini bila alamat tujuan
+  // belum diizinkan: teruskan ke halaman atur kata sandi beserta token/errornya.
+  useEffect(() => {
+    const h = window.location.hash
+    if (h.includes('type=recovery') || h.includes('error_code=')) {
+      window.location.replace(`/atur-sandi${h}`)
+    }
+  }, [])
 
   return (
     <div className="min-h-screen bg-[#F7F5F7] text-neutral-900 flex flex-col">

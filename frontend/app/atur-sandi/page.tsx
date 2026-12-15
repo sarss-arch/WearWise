@@ -14,8 +14,18 @@ export default function AturSandiPage() {
   const [confirm, setConfirm] = useState('')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [linkError, setLinkError] = useState<string | null>(null)
 
   useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.slice(1))
+    if (hash.get('error_code')) {
+      setLinkError(
+        hash.get('error_code') === 'otp_expired'
+          ? 'Link sudah kedaluwarsa atau sudah pernah dipakai. Minta link baru lewat "Lupa kata sandi" di halaman Masuk, lalu klik link di email TERBARU saja.'
+          : 'Link tidak valid. Minta link baru lewat "Lupa kata sandi" di halaman Masuk.'
+      )
+      return
+    }
     if (!isSupabaseConfigured || !supabase) return
     // Supabase membaca token dari link email lalu membuat sesi pemulihan
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
@@ -49,7 +59,15 @@ export default function AturSandiPage() {
     <div className="min-h-screen w-full flex items-center justify-center px-4 bg-[#f3eff4]">
       <div className="w-full max-w-[440px] rounded-2xl bg-white/90 p-8 shadow-sm">
         <h1 className="text-3xl font-normal text-black mb-2">Atur Ulang Kata Sandi</h1>
-        {!ready ? (
+        {linkError ? (
+          <div className="space-y-4">
+            <p className="text-sm text-red-600">{linkError}</p>
+            <button type="button" onClick={() => router.push('/masuk')}
+              className="w-full rounded-full bg-[#7B3F6E] py-3.5 text-white cursor-pointer">
+              Ke halaman Masuk
+            </button>
+          </div>
+        ) : !ready ? (
           <p className="text-sm text-neutral-600">
             Membuka link dari email... Jika halaman ini tidak berubah, minta link baru lewat
             &quot;Lupa kata sandi&quot; di halaman Masuk.
