@@ -72,7 +72,9 @@ export default function MasukPage() {
       return
     }
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim())
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/atur-sandi`,
+      })
       if (error) {
         setErrorMsg(getErrorMessage(error))
         return
