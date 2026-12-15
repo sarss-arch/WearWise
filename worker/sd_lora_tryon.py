@@ -37,6 +37,8 @@ GUIDANCE = float(os.environ.get("TRYON_GUIDANCE", "7.0"))
 WORK_W = int(os.environ.get("TRYON_W", "512"))
 WORK_H = int(os.environ.get("TRYON_H", "768"))
 MODEL_NAME = "sd_lora"
+# auto = SD + LoRA hanya jika ada GPU (CUDA); 0 = selalu tanpa diffusion (server CPU); 1 = paksa
+DIFFUSION = os.environ.get("TRYON_DIFFUSION", "auto")
 # idm = atasan lewat IDM-VTON (Hugging Face Space), bawahan SD + LoRA; sd_lora = semua SD + LoRA
 ENGINE = os.environ.get("TRYON_ENGINE", "idm")
 
@@ -90,9 +92,27 @@ def _pipe():
     return pipe
 
 
+def diffusion_mode() -> str:
+    if DIFFUSION == "0":
+        return "off"
+    if DIFFUSION == "1":
+        return "on"
+    try:
+        import torch
+
+        return "on" if torch.cuda.is_available() else "off"
+    except ImportError:
+        return "off"
+
+
+def _pipe_or_none():
+    """Pipeline SD + LoRA, atau None di server tanpa GPU (bawahan cukup ditempel + dirapikan OpenCV)."""
+    return _pipe() if diffusion_mode() == "on" else None
+
+
 def warmup() -> None:
     """Muat model sebelum worker mulai mengambil job (agar job pertama tidak lambat)."""
-    _pipe()
+    _pipe_or_none()
     _pose()
 
 
@@ -270,15 +290,24 @@ def _leftover_old(person: Image.Image, pts: dict, sil, cloth_alpha: Image.Image)
     return m.filter(ImageFilter.MaxFilter(3))
 
 
-def _one_pass(pipe, person: Image.Image, g: dict, slot: str, seed: int) -> Image.Image:
-    import torch
+def _cv_inpaint(img: Image.Image, mask: Image.Image) -> Image.Image:
+    try:
+        import cv2
+    except ImportError:
+        return img
+    bgr = cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
+    out = cv2.inpaint(bgr, np.asarray(mask.filter(ImageFilter.MaxFilter(5))), 9, cv2.INPAINT_TELEA)
+    return Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))
 
+
+def _one_pass(pipe, person: Image.Image, g: dict, slot: str, seed: int) -> Image.Image:
     _old_mask, _box, pts, sil = _region(person, slot)
     cloth = _load_garment(g["path"])
     init, cloth_alpha = _paste_garment(person, cloth, _placement(cloth, slot, pts))
     # Area yang dirapikan AI = pakaian baru (diperlebar sedikit agar tepinya menyatu)
     grow = max(5, person.width // 60) | 1
     mask = cloth_alpha.point(lambda v: 255 if v > 127 else 0).filter(ImageFilter.MaxFilter(grow))
+    left = None
     if slot == "lower":
         left = _leftover_old(person, pts, sil, cloth_alpha)
         if left is not None:
@@ -286,8 +315,18 @@ def _one_pass(pipe, person: Image.Image, g: dict, slot: str, seed: int) -> Image
             arr = np.asarray(cloth.convert("RGB"))[np.asarray(cloth.getchannel("A")) > 127]
             fill = tuple(int(v) for v in np.median(arr, axis=0)) if len(arr) else (128, 128, 128)
             init = init.copy()
-            init.paste(Image.new("RGB", person.size, fill), mask=left)
+            if pipe is None:
+                init = _cv_inpaint(init, left)  # tanpa GPU: isi dari sekitarnya (latar/kulit)
+            else:
+                init.paste(Image.new("RGB", person.size, fill), mask=left)
             mask = Image.fromarray(np.maximum(np.asarray(mask), np.asarray(left.filter(ImageFilter.MaxFilter(grow)))))
+    if pipe is None:
+        soft = cloth_alpha.filter(ImageFilter.GaussianBlur(1.2))
+        if slot == "lower" and left is not None:
+            soft = Image.fromarray(np.maximum(np.asarray(soft), np.asarray(left.filter(ImageFilter.GaussianBlur(2)))))
+        return Image.composite(init, person, soft)
+    import torch
+
     adapter = "lower" if slot == "lower" else "upper"
     if adapter in getattr(pipe, "_wearwise_adapters", []):
         pipe.unet.set_adapter(adapter)
@@ -323,9 +362,9 @@ def _try_idm(person: Image.Image, g: dict) -> Image.Image | None:
 
 
 def run_tryon(person_path: str | Path, garments: list[dict], out_path: str | Path) -> dict:
-    pipe = _pipe()
+    pipe = _pipe_or_none()
     person = Image.open(person_path).convert("RGB")
-    model = MODEL_NAME
+    model = MODEL_NAME if pipe is not None else "stub"
     # Bawahan dulu, lalu atasan (atasan biasanya menutupi pinggang celana)
     order = sorted(garments, key=lambda g: 0 if g["category"] in BOTTOMS else 1)
     for i, g in enumerate(order):

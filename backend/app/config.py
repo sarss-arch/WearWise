@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     storage_bucket: str = "photos"
 
     inline_worker: bool = True  # hanya berlaku saat STORE=memory
+    # STORE=supabase: jalankan worker try-on di dalam server ini (deploy tanpa Colab).
+    # Atasan -> IDM-VTON (Hugging Face Space), bawahan -> tempel + pose + perapian (CPU).
+    embedded_worker: bool = False
     # Alamat backend ini dari sisi browser; dipakai mode memory untuk link foto /dev-files/...
     public_url: str = "http://localhost:8000"
 

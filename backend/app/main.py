@@ -23,9 +23,32 @@ async def lifespan(app: FastAPI):
         from .worker import start_inline
 
         stop = start_inline(memory_store())
+    elif s.store == "supabase" and s.embedded_worker:
+        stop = _start_embedded_worker()
     yield
     if stop:
         stop.set()
+
+
+def _start_embedded_worker():
+    """Worker try-on di dalam server (mis. Hugging Face Spaces). Butuh folder worker/ di root repo."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from worker import sd_lora_tryon
+
+    from . import worker as app_worker
+    from .store.supabase import SupabaseStore
+
+    for noisy in ("httpx", "httpcore", "huggingface_hub", "gradio_client"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    app_worker.run_tryon = sd_lora_tryon.run_tryon
+    from .ml_adapter import MODEL_VERSIONS
+
+    MODEL_VERSIONS["tryon"] = "idm-vton+lora" if sd_lora_tryon.diffusion_mode() == "on" else "idm-vton+pose-cpu"
+    logging.getLogger("wearwise").info("worker try-on tertanam aktif (diffusion: %s)", sd_lora_tryon.diffusion_mode())
+    return app_worker.start_inline(SupabaseStore(service=True))
 
 
 app = FastAPI(

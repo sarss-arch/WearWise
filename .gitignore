@@ -25,3 +25,6 @@ ml/weights/
 
 # OS
 .DS_Store
+
+# hasil rakitan deploy
+deploy/out/

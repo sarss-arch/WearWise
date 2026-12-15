@@ -65,6 +65,7 @@ def outfits(
     items = {c["id"]: c for c in store.select("clothes", {"user_id": user.id})}
     jobs: dict[str, Row] = {}
     for j in store.select("tryon_history", {"user_id": user.id}, order="created_at"):
-        if j.get("outfit_id") and j["status"] != "failed":
+        # hanya hasil dari foto badan yang sekarang (setelah ganti foto, hasil lama tidak dipakai)
+        if j.get("outfit_id") and j["status"] != "failed" and j.get("person_path") == profile.get("body_photo_path"):
             jobs[j["outfit_id"]] = j  # yang terbaru menang
     return [_expand(store, o, items, jobs) for o in top_n]
