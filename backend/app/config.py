@@ -31,7 +31,9 @@ class Settings(BaseSettings):
     public_url: str = "http://localhost:8000"
 
     cors_origins: str = "http://localhost:3000"
-    signed_url_ttl_s: int = 600
+    # Link foto privat berlaku 6 jam (link acak & hanya untuk pemilik). 10 menit terlalu
+    # pendek: gambar hilang bila halaman dibiarkan terbuka (mis. saat demo).
+    signed_url_ttl_s: int = 6 * 3600
 
     max_upload_mb: int = 10
     max_active_user_jobs: int = 3

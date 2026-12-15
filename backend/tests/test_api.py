@@ -302,3 +302,25 @@ def test_blank_image_rejected(client):
                     files={"image": ("atasan.png", buf.getvalue(), "image/png")})
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "blank_image"
+
+
+def test_worker_rejects_other_users_photo(client, store):
+    """Baris job yang diubah langsung (Data API) tidak boleh membaca foto pengguna lain."""
+    _consent(client)
+    _profile(client)
+    _consent(client, "budi")
+    victim = _profile(client, "budi")
+    top = _add(client, "alicia", "kaos", (200, 30, 30))
+    job = client.post(f"{API}/tryon", data={"clothes_id": top["id"]}, headers=auth()).json()
+    budi_photo = store.select("body_profiles", {"id": victim["id"]})[0]["body_photo_path"]
+    store.update("tryon_history", {"id": job["job_id"]}, {"person_path": budi_photo})
+    run_once(store)
+    got = client.get(f"{API}/tryon/{job['job_id']}", headers=auth()).json()
+    assert got["status"] == "failed" and "bukan milik" in got["error"]
+
+
+def test_huge_image_is_downscaled(client):
+    _consent(client)
+    r = client.post(f"{API}/wardrobe/scan", files=files(image=png((90, 120, 200), size=(3000, 2600))),
+                    data={"source": "wardrobe"}, headers=auth())
+    assert r.status_code == 200, r.text

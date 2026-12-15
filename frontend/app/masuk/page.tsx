@@ -25,12 +25,15 @@ export default function MasukPage() {
     setErrorMsg(null)
     setLoading(true)
 
+    let displayNameFromAuth = ''
     try {
       if (isSupabaseConfigured && supabase) {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         })
+        const meta = data?.user?.user_metadata as { display_name?: string } | undefined
+        if (meta?.display_name) displayNameFromAuth = meta.display_name
         if (error) {
           setErrorMsg('Email atau kata sandi salah. Silakan periksa kembali.')
           setLoading(false)
@@ -40,7 +43,7 @@ export default function MasukPage() {
       // Disimpan di kedua mode: nama tampil di menu & token dev untuk backend memory
       localStorage.setItem(
         'wearwise_user',
-        JSON.stringify({ email: email.trim(), name: email.split('@')[0] })
+        JSON.stringify({ email: email.trim(), name: displayNameFromAuth || email.split('@')[0] })
       )
 
       showToast('Berhasil masuk ke WearWise!', 'success')

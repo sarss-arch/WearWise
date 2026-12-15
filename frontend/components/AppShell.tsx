@@ -80,6 +80,22 @@ export function AppShell({ children, fullBleed = false }: AppShellProps) {
     }
   }, [])
 
+  // Halaman aplikasi butuh login: tanpa sesi Supabase, arahkan ke halaman Masuk
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return
+    let active = true
+    void supabase.auth.getSession().then(({ data }) => {
+      if (active && !data.session) router.replace('/masuk')
+    })
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') router.replace('/masuk')
+    })
+    return () => {
+      active = false
+      sub.subscription.unsubscribe()
+    }
+  }, [router])
+
   // Tutup dropdown saat klik di luar area menu atau tekan Escape
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {

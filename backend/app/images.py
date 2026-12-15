@@ -12,6 +12,8 @@ from .config import get_settings
 from .errors import ApiError
 
 _ALLOWED = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+MAX_SIDE = 2048  # foto lebih besar diperkecil: hemat penyimpanan & waktu AI
+Image.MAX_IMAGE_PIXELS = 40_000_000  # tolak "bom dekompresi" (file kecil, piksel raksasa)
 
 
 async def read_image(upload: UploadFile) -> tuple[Image.Image, bytes, str]:
@@ -24,11 +26,15 @@ async def read_image(upload: UploadFile) -> tuple[Image.Image, bytes, str]:
         img = Image.open(io.BytesIO(data))
         fmt = img.format
         img.load()
+    except Image.DecompressionBombError:
+        raise ApiError("file_too_large", 413)
     except (UnidentifiedImageError, OSError):
         raise ApiError("unsupported_format", 415)
     if fmt not in _ALLOWED:
         raise ApiError("unsupported_format", 415)
     img = ImageOps.exif_transpose(img)  # foto HP sering terbalik tanpa ini
+    if max(img.size) > MAX_SIDE:
+        img.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
     if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
         # PNG transparan: tempel di latar terang. Area transparan yang jadi hitam
         # membuat model bentuk tubuh & warna salah baca.

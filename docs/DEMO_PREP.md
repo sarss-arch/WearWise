@@ -77,7 +77,7 @@ hanya memberi bobot 30% ke bentuk tubuh. Akan naik dengan data pengguna (dengan 
 
 **Q: Privasi foto badan?**
 A: Ada halaman **persetujuan** eksplisit; foto disimpan di storage privat (Supabase, akses per pengguna
-lewat Row Level Security, link sementara 10 menit); pengguna bisa hapus foto & data. Kunci server
+lewat Row Level Security, link sementara yang kedaluwarsa otomatis); pengguna bisa hapus foto & data. Kunci server
 tidak pernah ada di aplikasi. Catatan jujur: pada demo, render atasan diproses di layanan Hugging Face
 (IDM-VTON); untuk produksi model akan di-host sendiri.
 

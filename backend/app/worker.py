@@ -33,6 +33,10 @@ def _garments(store: AdminStore, job: dict) -> list[dict]:
         if not rows:
             raise RuntimeError("pakaian untuk job ini sudah dihapus")
         c = rows[0]
+        # Pengaman: job hanya boleh memakai pakaian & foto milik pemilik job
+        # (baris tabel bisa diubah langsung lewat Data API dengan anon key)
+        if c.get("user_id") != job["user_id"]:
+            raise RuntimeError("pakaian bukan milik pengguna ini")
         out.append({"path": c.get("image_no_bg_path") or c["image_path"], "category": c["category"],
                     "colors": c.get("colors") or [], "pattern": c.get("pattern"), "name": c.get("name")})
     if not out:
@@ -45,10 +49,15 @@ def process(store: AdminStore, job: dict) -> None:
     with tempfile.TemporaryDirectory() as tmp:  # semua foto lokal terhapus otomatis
         tmpdir = Path(tmp)
         try:
+            prefix = f"{job['user_id']}/"
+            garments_meta = _garments(store, job)
+            paths = [job.get("person_path") or ""] + [g["path"] for g in garments_meta]
+            if any(not p.startswith(prefix) or ".." in p for p in paths):
+                raise RuntimeError("foto bukan milik pengguna ini")
             person = tmpdir / "person.jpg"
             person.write_bytes(store.download(job["person_path"]))
             garments = []
-            for i, g in enumerate(_garments(store, job)):
+            for i, g in enumerate(garments_meta):
                 local = tmpdir / f"garment{i}{Path(g['path']).suffix}"
                 local.write_bytes(store.download(g["path"]))
                 garments.append({**g, "path": str(local)})

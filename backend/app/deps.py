@@ -55,6 +55,10 @@ def get_user(cred: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> Cu
     uid = verify_token(token)
     if not uid:
         raise ApiError("unauthorized", 401)
+    if len(_token_cache) > 1000:  # buang token kedaluwarsa agar memori tidak terus naik
+        now = time.time()
+        for k in [k for k, (_, exp) in _token_cache.items() if exp < now]:
+            _token_cache.pop(k, None)
     _token_cache[token] = (uid, time.time() + 60)
     return CurrentUser(id=uid, token=token)
 
