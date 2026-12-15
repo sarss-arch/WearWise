@@ -33,7 +33,15 @@ def _get_client():
     if _client is None:
         from gradio_client import Client
 
-        _client = Client(SPACE, token=os.environ.get("HF_TOKEN") or None, verbose=False)
+        token = os.environ.get("HF_TOKEN") or None
+        if not token:  # pakai login `hf auth login` di mesin ini bila ada (kuota akun, bukan anonim)
+            try:
+                from huggingface_hub import get_token
+
+                token = get_token()
+            except Exception:  # noqa: BLE001
+                token = None
+        _client = Client(SPACE, token=token, verbose=False)
     return _client
 
 

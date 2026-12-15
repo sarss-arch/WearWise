@@ -8,6 +8,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${NGROK_DOMAIN:?Isi NGROK_DOMAIN di deploy/.demo.env (lihat docs/DEPLOY.md)}"
 
 cd "$ROOT/backend"
+# Library untuk memanggil IDM-VTON (try-on atasan); pasang otomatis bila belum ada
+.venv/bin/python -c "import gradio_client, huggingface_hub" 2>/dev/null || .venv/bin/pip install -q "gradio_client==2.7.2" huggingface_hub
 export STORE=supabase EMBEDDED_WORKER=true TRYON_ENGINE=idm TRYON_DIFFUSION=0
 export PASIN_REQUIRE_ONNX=1 PASIN_POSE_TASK="$ROOT/ml/weights/pose_landmarker_heavy.task" HF_HUB_DISABLE_XET=1
 
@@ -27,5 +29,6 @@ for i in $(seq 1 60); do
   sleep 1
 done
 echo "✔ Backend siap. Log: deploy/backend.log"
+grep -q "IDM-VTON gagal" "$ROOT/deploy/backend.log" 2>/dev/null || true
 echo "▶ Membuka https://$NGROK_DOMAIN  (biarkan jendela ini terbuka selama demo)"
 ngrok http --url="$NGROK_DOMAIN" 8000 --log=stdout --log-level=warn
