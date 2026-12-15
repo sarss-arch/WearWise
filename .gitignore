@@ -28,3 +28,5 @@ ml/weights/
 
 # hasil rakitan deploy
 deploy/out/
+deploy/.demo.env
+deploy/backend.log

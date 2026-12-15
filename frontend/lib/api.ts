@@ -141,6 +141,8 @@ async function request<T>(
   const headers = new Headers(init.headers)
   const token = await getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  // Backend lewat ngrok (gratis): lewati halaman peringatan ngrok agar respons tetap JSON
+  headers.set('ngrok-skip-browser-warning', '1')
   let body = init.body
   if (init.json !== undefined) {
     headers.set('Content-Type', 'application/json')

@@ -1,4 +1,33 @@
-# Deploy WearWise (tanpa Colab & tanpa terminal saat demo)
+# Deploy WearWise
+
+## Cara yang dipakai untuk demo: Vercel + backend di laptop (gratis)
+
+```
+Browser ──► Vercel (frontend) ──► https://<domain>.ngrok-free.app ──► laptop: backend + AI Bryan + worker try-on
+                                                                        └──► Supabase (login, data, foto)
+```
+Hugging Face Space Docker sekarang butuh PRO, dan layanan gratis 512 MB tidak cukup
+(backend + model ±550 MB), jadi backend jalan di laptop dan dibuka ke internet lewat ngrok.
+
+### Sekali saja
+1. Daftar di https://dashboard.ngrok.com/signup (gratis).
+2. **Your Authtoken** → salin, lalu di Terminal: `ngrok config add-authtoken <token>`
+3. **Domains** → *Create Domain* (1 domain statis gratis), mis. `nama-acak.ngrok-free.app`.
+4. Buat file `deploy/.demo.env` berisi satu baris: `NGROK_DOMAIN=nama-acak.ngrok-free.app`
+5. Vercel (lihat bagian B di bawah) dengan `NEXT_PUBLIC_API_URL=https://nama-acak.ngrok-free.app`.
+6. `backend/.env` → `CORS_ORIGINS=http://localhost:3000,https://<alamat-vercel>.vercel.app`
+
+### Setiap demo
+```bash
+cd ~/Documents/WearWise && bash deploy/start_demo.sh
+```
+Biarkan jendela Terminal itu terbuka. Laptop jangan sleep (colok charger;
+System Settings → Lock Screen → jangan matikan layar saat dicolok). Hentikan dengan Ctrl+C.
+Cek: buka `https://nama-acak.ngrok-free.app/api/v1/health`.
+
+---
+
+## Alternatif berbayar: Hugging Face Space (PRO)
 
 ```
 Browser ──► Vercel (frontend Next.js)
